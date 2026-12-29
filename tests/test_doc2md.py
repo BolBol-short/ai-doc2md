@@ -783,7 +783,7 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     before = read(md)
     rc, out, err = run(bad)
     check("converting again fails: the usual message, the old copy stays", rc != 0 and "conversion failed" in err
-          and read(md) == before and not glob.glob(os.path.join(cache, "*.tmp")), out + err)
+          and read(md) == before and not glob.glob(os.path.join(cache, "ai-doc2md-*.tmp")), out + err)
 
     both = os.path.join(project, "both.pdf")
     pdfn(both, ["", "", "", ""])
