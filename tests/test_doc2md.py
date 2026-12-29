@@ -295,8 +295,15 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     head = body_of(md)[0]
     check("another part stored: still one todo line", head.count("todo:") == 1, head)
     store(parts_doc, "The whole file in English, 5678.")
-    head = body_of(md)[0]
+    head, body = body_of(md)
     check("whole file stored without markers: todo line gone", "todo:" not in head and "ai-reading:" in head, head)
+    check("whole file replaces the earlier parts, original kept once", "First part." not in body and "Second part." not in body
+          and "part(s) 1;" in head and body.count(KM) == 1 and body.count("<!-- original: extracted -->") == 1
+          and all(line in head for line in ("source: ", "converted: ", "original: the source file")), head + body)
+    store(parts_doc, "=== page 2 ===\nLater part.")
+    head, body = body_of(md)
+    check("a later part merges into the whole file", "whole file in English" in body and "Later part." in body
+          and "part(s) 1, 2;" in head and body.count(KM) == 1, head + body)
 
     mixed = os.path.join(project, "mixed.pdf")
     pdfn(mixed, ["English page one with quite enough words on it to count as a page of real text, number 5150.", "ABCDEFGHIJKLMNOPQRSTUVWXY", ""])
