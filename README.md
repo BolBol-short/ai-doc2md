@@ -57,17 +57,31 @@ git clone https://github.com/BolBol-short/ai-doc2md
 mkdir -p ~/.agents/skills && cp -r ai-doc2md/skills/ai-doc2md ~/.agents/skills/
 ```
 
+In PowerShell:
+
+```powershell
+git clone https://github.com/BolBol-short/ai-doc2md
+New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
+Copy-Item -Recurse ai-doc2md\skills\ai-doc2md "$HOME\.agents\skills\"
+```
+
+"Found" below means: the real tool, on Windows, offered the skill to a stand-in for the model. No real model of these tools was used and no document was converted with them.
+
 | Tool | Where the skill goes | Status |
 |---|---|---|
 | Claude Code | the plugin above | tested |
-| [Codex CLI](https://learn.chatgpt.com/docs/build-skills) | `~/.agents/skills` | documented, not tested |
-| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `~/.agents/skills`, or `gemini skills install <repo url> --path skills/ai-doc2md --consent` | documented, not tested |
-| [GitHub Copilot CLI](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) | `~/.agents/skills`, or `copilot skill add <folder or url>` | documented, not tested |
-| [GitHub Copilot in VS Code](https://code.visualstudio.com/docs/copilot/customization/agent-skills) | supported; folder not confirmed here | documented, not tested |
-| [OpenCode](https://opencode.ai/docs/skills/) | `~/.agents/skills` | documented, not tested |
-| [Cursor](https://docs.grok.com/build/agents-window/skills) | `~/.agents/skills` or `~/.cursor/skills` | documented, not tested |
-| [Windsurf (Devin Local)](https://docs.devin.ai/desktop/cascade/skills) | `~/.agents/skills` or `~/.config/devin/skills` | documented, not tested |
+| [Codex CLI](https://learn.chatgpt.com/docs/build-skills) | `~/.agents/skills` | found by 0.180.0 in a project's `.agents/skills`; the home folder is documented, not tested. See the note below |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `~/.agents/skills`, or `gemini skills install https://github.com/BolBol-short/ai-doc2md --path skills/ai-doc2md --consent` | found and loaded by 0.74.1 |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/concepts/customizations/agent-skills) | `~/.agents/skills`, or `copilot skill add <folder>` | found and loaded by 1.0.129 |
+| [GitHub Copilot in VS Code](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) | `~/.agents/skills` or `~/.copilot/skills` | documented, not tested |
+| [OpenCode](https://opencode.ai/docs/skills/) | `~/.agents/skills` | found and loaded by 1.19.6 |
+| [Cursor (now Grok Build)](https://docs.grok.com/build/agents-window/skills) | `~/.agents/skills` or `~/.cursor/skills` | documented, not tested |
+| [Windsurf (Devin Local)](https://docs.devin.ai/desktop/devin-local/customizations) | `~/.agents/skills` or `~/.config/devin/skills` (Windows: `%APPDATA%\devin\skills`) | documented, not tested |
 | [Antigravity CLI](https://antigravity.google/docs/cli/gcli-migration/) | `~/.gemini/config/skills` | documented, not tested |
+
+- **Codex CLI** 0.176 and newer gives the model only the name and path of each skill, so it may not think of this one. Start the request with `$ai-doc2md`, or set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml`.
+- **Copilot CLI:** give `copilot skill add` a folder, and keep that folder: it is used where it is. A `SKILL.md` file or a URL brings `SKILL.md` without its scripts.
+- **Gemini CLI:** in non-interactive runs (`gemini -p`), trust the folder and allow the `activate_skill` tool, or the skill cannot be loaded.
 
 The automatic hook and the `:text` / `:full` commands are Claude Code only. Elsewhere, say "text" or "full" in words.
 
