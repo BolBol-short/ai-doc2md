@@ -305,6 +305,11 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     check("a later part merges into the whole file", "whole file in English" in body and "Later part." in body
           and "part(s) 1, 2;" in head and body.count(KM) == 1, head + body)
 
+    printed = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "benchmark", "documents", "en-report.pdf")
+    if os.path.isfile(printed):  # not part of an installed copy
+        body = body_of(run(printed)[1].strip())[1]
+        check("PDF printed by Edge, with spaces encoded as tabs: phrases can be searched", "Tevan Valley Water" in body and "\t" not in body, body[:200])
+
     mixed = os.path.join(project, "mixed.pdf")
     pdfn(mixed, ["English page one with quite enough words on it to count as a page of real text, number 5150.", "ABCDEFGHIJKLMNOPQRSTUVWXY", ""])
     out = hook(mixed)

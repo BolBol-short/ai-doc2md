@@ -712,7 +712,8 @@ def markdown(source, ext):
             options["pdf_limits"] = PdfLimits(max_total_chars=8_000_000)
         except ImportError:
             pass
-    return md.convert_local(source, **options).markdown
+    text = md.convert_local(source, **options).markdown
+    return text.replace("\t", " ") if ext == ".pdf" else text  # PDFs printed by Edge or Chrome can encode spaces as tabs
 
 
 def child_render(source, prefix, spec, edge=None):
