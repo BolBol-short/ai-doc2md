@@ -66,7 +66,7 @@ If you have no sub-agents (your tool has none, or you are one yourself), work th
 2. One sub-agent per `part`, at most 4 at a time, each given the prompt below with the part's two paths and the level's rules. Use a mid-size model, not the smallest (Claude Code: `general-purpose` with `model: sonnet`). Wait for all of them.
 3. `pages join "<file>" --out "<out>" --by "<name of the model that read the pages>"`. Always this join, never `--store` from each sub-agent.
    - `FAILED part i`: nothing was written. Run that part again once, then join again.
-4. Report: path, level, pages, pages read by AI, `[?]` count, names to check, missing numbers, warnings. If names were read from images, say that a name that matters may be off by a letter.
+4. Report: path, level, pages, pages read by AI, `[?]` count, names to check, missing numbers and pages where they could not be compared, warnings. If names were read from images, say that a name that matters may be off by a letter.
 
 ## Sub-agent prompt
 
@@ -109,6 +109,6 @@ LEVEL RULES for **full**:
 - **`here`** in the request: after `DONE`, `pages here "<file>"` copies the .md beside the source. If it says the file exists, ask before adding `--overwrite`.
 - **Translation jobs** (documents handed over to be translated, no source content kept): this overrides caching. After delivery, `doc2md --forget "<file>"` for every source, and delete your own extracts and any `here` copy. Do not quote the source in notes or memory.
 - **Pages to look at later:** `doc2md --render "<file.pdf>" 3-5 1100` makes PNGs (leave out 1100 for scans and small print); have a sub-agent look at them.
-- **Adding your own reading** outside this flow: `doc2md --store "<file>" <text.md> "<model>"`. PDF text has `=== page N ===` before each page (Khmer: English, then Khmer). A complete Office text has no such lines and replaces earlier readings. Office text with them is a part, and the `todo:` line stays.
+- **Adding your own reading** outside this flow: `doc2md --store "<file>" <text.md> "<model>"`. PDF text has `=== page N ===` before each page (Khmer: English, then Khmer). A complete Office text has no such lines and replaces earlier readings; for Khmer write the English only, the script adds the original below it. Office text with them is a part, and the `todo:` line stays.
 - **Office:** level full exports Word and PowerPoint to a temporary PDF with Office, invisible and read-only (Windows with Office only; files that declare an outside link other than a hyperlink, hold an altChunk, or cannot be checked are not opened; field codes are not checked). Without it the run goes on with the text. Excel stays as extracted data (last saved formula results, `NaN` if never calculated). Word headers, footers and comments are left out.
 - A refusal (URL, network path, cloud-only file, Read deny or ask rule from a settings file) is deliberate. Do not work around it.
