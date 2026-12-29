@@ -89,6 +89,7 @@ BROKEN_KHMER = re.compile("(?<![\u1780-\u17d3\u17dd])[\u17b6-\u17d3]|\u17d2(?![\
 GARBLED = re.compile("\\(cid:\\d+\\)|\ufffd")  # what extraction leaves for a glyph it cannot decode
 MIN_GARBLED = 5  # fewer are usually bullets or ornaments
 FIELDS = "Form fields and notes stored in the PDF, not in the page text:"
+NOTE_SUP = re.compile(r"<sup>(\[\[\d+\]\]\(#(?:foot|end)note-\d+\))</sup>")
 MAX_UNPACKED = 256 * 1024 * 1024  # bytes of an Office file once unzipped
 
 
@@ -960,7 +961,11 @@ def markdown(source, ext):
             options["pdf_limits"] = PdfLimits(max_total_chars=8_000_000)
         except ImportError:
             pass
+    elif ext == ".docx":  # without these, 10 with a superscript 6 reads as 106
+        options = {"sup_symbol": "<sup>", "sub_symbol": "<sub>"}
     text = md.convert_local(source, **options).markdown
+    if ext == ".docx":
+        text = NOTE_SUP.sub(r"\1", NOTE_SUP.sub(r"\1", text))  # a footnote's [1] is clear without them: 1 or 2 pairs
     return text.replace("\t", " ") if ext == ".pdf" else text  # PDFs printed by Edge or Chrome can encode spaces as tabs
 
 

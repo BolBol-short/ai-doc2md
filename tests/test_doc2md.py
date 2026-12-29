@@ -108,7 +108,14 @@ def pdfa(path, pages):
         f.write(out)
 
 
-def docx(path, text):
+def wr(text, kind=""):
+    """A Word run; kind: superscript or subscript."""
+    props = f'<w:rPr><w:vertAlign w:val="{kind}"/></w:rPr>' if kind else ""
+    return f'<w:r>{props}<w:t xml:space="preserve">{text}</w:t></w:r>'
+
+
+def docx(path, text="", body="", parts=()):
+    """One paragraph of text, or the XML of a body. parts: {"footnotes": XML inside <w:footnotes>, ...}."""
     w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
     rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
     with zipfile.ZipFile(path, "w") as z:
@@ -117,7 +124,10 @@ def docx(path, text):
                    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
         z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                    f'<Relationship Id="r1" Type="{rel}" Target="word/document.xml"/></Relationships>')
-        z.writestr("word/document.xml", f'<w:document xmlns:w="{w}"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>')
+        z.writestr("word/document.xml", f'<w:document xmlns:w="{w}"><w:body>{body or f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"}'
+                   '</w:body></w:document>')
+        for name, xml in dict(parts).items():
+            z.writestr(f"word/{name}.xml", f'<w:{name} xmlns:w="{w}">{xml}</w:{name}>')
 
 
 def xlsx(path, sheets):
@@ -397,6 +407,15 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
             f.write(bytes(1 << 20))
     got = body(bomb)
     check("zip bomb refused", "unpacks to" in got, got)
+
+    raised = os.path.join(project, "raised.docx")
+    note_ref = '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="1"/></w:r>'
+    docx(raised, body="<w:p>" + wr("Area 10") + wr("6", "superscript") + wr(" m2, H") + wr("2", "subscript") + wr("O")
+         + note_ref + wr(" 5") + wr("7", "superscript") + note_ref + "</w:p>", parts={"footnotes": '<w:footnote w:id="1"><w:p>' + wr("Measured") + "</w:p></w:footnote>"})
+    got = body(raised)
+    check("docx: superscripts and subscripts stay apart from the number",
+          got.startswith("Area 10<sup>6</sup> m2, H<sub>2</sub>O[[1]](#footnote-1) 5<sup>7")
+          and got.count("<sup>") == got.count("</sup>") == 2, got)
 
     secret = os.path.join(project, "secret", "plan.docx")
     os.makedirs(os.path.dirname(secret))
