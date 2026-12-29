@@ -1,0 +1,148 @@
+{
+ "bfe9aed9a9": {
+  "flow1": true,
+  "flow2": true,
+  "flow3": true,
+  "map1": true,
+  "map2": true,
+  "map3": true,
+  "map4": true
+ },
+ "c30c36661f": {
+  "flow1": true,
+  "flow2": true,
+  "flow3": true,
+  "map1": true,
+  "map2": true,
+  "map3": true,
+  "map4": true
+ },
+ "510efd28ae": {
+  "pay1": true,
+  "pay2": true,
+  "pay3": true
+ },
+ "1d28adf1ba": {
+  "eq1": true,
+  "eq2": true,
+  "eq3": true,
+  "eq4": true,
+  "eq5": true,
+  "eq6": true
+ },
+ "240aa6bc26": {
+  "eq1": false,
+  "eq2": false,
+  "eq3": false,
+  "eq4": false,
+  "eq5": false,
+  "eq6": false
+ },
+ "a9810b80be": {
+  "pay1": false,
+  "pay2": false,
+  "pay3": false
+ },
+ "ed49ffc1cf": {
+  "flow1": false,
+  "flow2": false,
+  "flow3": false,
+  "map1": false,
+  "map2": false,
+  "map3": false,
+  "map4": false
+ },
+ "db013a3ce2": {
+  "flow1": false,
+  "flow2": false,
+  "flow3": false,
+  "map1": false,
+  "map2": false,
+  "map3": false,
+  "map4": false
+ },
+ "197d8867f8": {
+  "flow1": false,
+  "flow2": false,
+  "flow3": false,
+  "map1": false,
+  "map2": false,
+  "map3": false,
+  "map4": false
+ },
+ "123f4614e5": {
+  "flow1": true,
+  "flow2": true,
+  "flow3": true,
+  "map1": true,
+  "map2": true,
+  "map3": true,
+  "map4": true
+ },
+ "53422ceee1": {
+  "flow1": true,
+  "flow2": true,
+  "flow3": true,
+  "map1": true,
+  "map2": true,
+  "map3": true,
+  "map4": true
+ },
+ "49997d6412": {
+  "flow1": true,
+  "flow2": true,
+  "flow3": true,
+  "map1": true,
+  "map2": true,
+  "map3": true,
+  "map4": true
+ },
+ "eafc4c3c7d": {
+  "flow1": true,
+  "flow2": true,
+  "flow3": true,
+  "map1": true,
+  "map2": true,
+  "map3": true,
+  "map4": true
+ },
+ "d66cbbbcc3": {
+  "eq1": true,
+  "eq2": true,
+  "eq3": true,
+  "eq4": true,
+  "eq5": true,
+  "eq6": true
+ },
+ "e9cf8f7106": {
+  "eq1": true,
+  "eq2": true,
+  "eq3": true,
+  "eq4": true,
+  "eq5": true,
+  "eq6": true
+ },
+ "c1fc10dc36": {
+  "eq1": false,
+  "eq2": false,
+  "eq3": false,
+  "eq4": false,
+  "eq5": false,
+  "eq6": false
+ },
+ "2a6f42573f": {
+  "pay1": true,
+  "pay2": true,
+  "pay3": true
+ },
+ "d96f573517": {
+  "pay1": true,
+  "pay2": true,
+  "pay3": true
+ },
+ "725ae2996a": {
+  "pay1": false,
+  "pay2": false,
+  "pay3": false
+ }
+}

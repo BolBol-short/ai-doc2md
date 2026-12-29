@@ -1,0 +1,272 @@
+"""Run: py -3 test_pages.py   (needs the markitdown uv tool; throwaway home, never the real cache; no Office, no Claude)"""
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+# a throwaway home hides a uv or pipx install under the real one, so point at the real tool folders
+REAL = os.path.expanduser("~")
+tool_dirs = {}
+for var, sub in (("UV_TOOL_DIR", (".local", "share", "uv", "tools")), ("APPDATA", ("AppData", "Roaming"))):
+    tool_dirs[var] = os.environ.get(var) or os.path.join(REAL, *sub)
+
+SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills", "ai-doc2md", "scripts", "pages.py")
+failed = 0
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def check(name, ok, info=""):
+    global failed
+    failed += not ok
+    print("ok  " if ok else "FAIL", name, "" if ok else str(info)[:600])
+
+
+def pdf(path, pages):
+    """One PDF page per string; an empty string is a page with no text (a "scan")."""
+    n = len(pages)
+    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(n))
+    objs = ["<</Type/Catalog/Pages 2 0 R>>", f"<</Type/Pages/Count {n}/Kids[{kids}]>>",
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    for i, text in enumerate(pages):
+        body = f"BT /F1 11 Tf 40 750 Td ({text}) Tj ET" if text else ""
+        objs.append(f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents {5 + 2 * i} 0 R>>")
+        objs.append(f"<</Length {len(body)}>>\nstream\n{body}\nendstream")
+    out, offs = "%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n" + "".join(f"{o:010} 00000 n \n" for o in offs)
+    out += f"trailer\n<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n"
+    with open(path, "w", newline="") as f:
+        f.write(out)
+
+
+with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=True) as tmp:
+    tmp = os.path.realpath(tmp)
+    home, project, out = (os.path.join(tmp, n) for n in ("home", "project", "out"))
+    for folder in (home, project):
+        os.makedirs(os.path.join(folder, ".claude"), exist_ok=True)
+    cache = os.path.join(home, ".ai-doc2md", "cache")
+    env = dict(os.environ, USERPROFILE=home, HOME=home, CLAUDE_PROJECT_DIR=project, **tool_dirs)
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    env.pop("AI_DOC2MD_CACHE", None)
+
+    def run(command, path, *more):
+        r = subprocess.run([sys.executable, SCRIPT, command, path, *more, *(["--out", out] if command != "here" else [])],
+                           capture_output=True, env=env, cwd=project, timeout=700)
+        return r.returncode, r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+
+    def read(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def state():
+        return json.loads(read(glob.glob(os.path.join(out, "*.plan.json"))[0]))
+
+    def answer(part, text="Recovered words {n} [?]"):
+        with open(part["output"], "w", encoding="utf-8") as f:
+            f.write("".join(f"<!-- page {n} -->\n{text.format(n=n)}\n\n" for n in part["pages"]))
+
+    plain = os.path.join(project, "plain.pdf")
+    pdf(plain, ["An ordinary page with more than enough words on it, invoice 4821 of 12/03/2026."])
+    rc, log = run("plan", plain)
+    check("clean PDF: joined by the script, no sub-agent", rc == 0 and "no page needs reading" in log and "DONE " in log, log)
+    md = log.split("DONE ")[1].splitlines()[0]
+    text = read(md)
+    check("level, marker and content", "level: text" in text and "<!-- page 1: extracted -->" in text and "4821" in text, text)
+    check("second run is a cache hit", "already in the cache" in run("plan", plain)[1])
+
+    mixed = os.path.join(project, "mixed.pdf")
+    pdf(mixed, ["Page one has plenty of ordinary words, total 77 units.", "", "Page three also has plenty of words, 88 units."])
+    rc, log = run("plan", mixed)
+    check("only the empty page is a work page", "part 1: pages 2" in log and state()["work"] == [2], log)
+    check("page image and input written", glob.glob(os.path.join(cache, "mixed-*.p2.png")) and state()["parts"][0]["input"], log)
+    rc, log = run("join", mixed)
+    check("missing part: reported, nothing written", rc and "FAILED part 1: page(s) 2" in log
+          and not glob.glob(os.path.join(cache, "mixed-*[0-9a-f].md")), log)
+    answer(state()["parts"][0])
+    rc, log = run("join", mixed)
+    text = read(log.split("DONE ")[1].splitlines()[0])
+    check("join keeps order", rc == 0 and text.index("77 units") < text.index("Recovered words 2") < text.index("88 units"), log)
+    check("[?] counted and recorded", "[?] marks: 1" in log and "marked [?]" in text and "page(s) 2 of 3" in text, log)
+    check("parts, inputs and plan removed", not glob.glob(os.path.join(out, "*")) and not glob.glob(os.path.join(cache, "*.in*.txt")))
+
+    rc, log = run("plan", mixed, "--level", "full")
+    check("upgrade text to full: every page is work", state()["work"] == [1, 2, 3], log)
+    check("upgrade gets the earlier text", "text from an earlier reading by an AI model\nRecovered words 2" in read(state()["parts"][0]["input"]))
+    answer(state()["parts"][0], "page {n} with the number dropped")
+    rc, log = run("join", mixed)
+    check("missing numbers reported", "page 1: 77" in log and "page 3: 88" in log and "level: full" in log, log)
+    check("full satisfies a later text request", "level: full (already in the cache)" in run("plan", mixed)[1])
+
+    some = os.path.join(project, "some.pdf")
+    pdf(some, ["", "", ""])
+    rc, log = run("plan", some, "--pages", "2")
+    check("--pages picks the work pages", state()["work"] == [2], log)
+    answer(state()["parts"][0])
+    rc, log = run("join", some)
+    text = read(log.split("DONE ")[1].splitlines()[0])
+    check("part of a file: no level, the rest listed", "level: partial" in log and not re.search("^level:", text, re.M)
+          and "todo: page(s) 1, 3 " in text, log + text)
+    rc, log = run("plan", some)
+    check("the next run takes only what is left", state()["work"] == [1, 3], log)
+    answer(state()["parts"][0])
+    rc, log = run("join", some)
+    text = read(log.split("DONE ")[1].splitlines()[0])
+    check("earlier page kept, copy now complete", "level: text" in text and all(f"Recovered words {n}" in text for n in (1, 2, 3)), text)
+
+    long = os.path.join(project, "long.pdf")
+    pdf(long, [f"Page {i} carries plenty of ordinary words for the test." for i in range(1, 32)])
+    rc, log = run("plan", long, "--level", "full")
+    check("over 30 pages in full: ask first", "ASK 31 pages in 4 parts" in log and not glob.glob(os.path.join(cache, "long-*.png")), log)
+    rc, log = run("plan", long, "--level", "full", "--yes")
+    check("after yes: four parts", "part 4: pages 31" in log, log)
+    parts = state()["parts"]
+    for part in parts[:-1]:
+        answer(part, "Page {n} carries words.")
+    rc, log = run("join", long)
+    check("one failed part of four: named", rc and "FAILED part 4: page(s) 31" in log and "part 1" not in log, log)
+    answer(parts[-1], "Page {n} carries words.")
+    rc, log = run("join", long)
+    check("31 pages all present", "pages: 31, all present" in log, log)
+
+    target = os.path.join(project, "plain.md")
+    check("here copies beside the source", run("here", plain)[0] == 0 and read(target).split("\n---\n")[1] == read(md).split("\n---\n")[1])
+    head = read(target).split("\n---\n")[0]
+    check("here copy: no paths of this computer", "source: plain.pdf" in head and os.path.basename(tmp) not in head
+          and "scripts/" not in head, head)
+    with open(target, "w") as f:
+        f.write("mine")
+    rc, log = run("here", plain)
+    check("here never overwrites unasked", rc and "already exists" in log and read(target) == "mine", log)
+    check("here --overwrite replaces", run("here", plain, "--overwrite")[0] == 0 and read(target) != "mine")
+
+    with open(os.path.join(home, ".claude", "settings.json"), "w") as f:
+        json.dump({"permissions": {"deny": ["Read(**/plain.pdf)"]}}, f)
+    check("Read deny rule respected", "deny or ask rule" in run("plan", plain)[1])
+    check("URL refused", "not a local file" in run("plan", "https://example.com/a.pdf")[1])
+
+    linked = os.path.join(project, "linked.docx")
+    with zipfile.ZipFile(linked, "w") as z:
+        z.writestr("word/_rels/settings.xml.rels", '<Relationships><Relationship Id="r1" Type="x/attachedTemplate" '
+                   'Target="http://example.invalid/t.dotm" TargetMode="External"/></Relationships>')
+    with zipfile.ZipFile(linked, "a") as z:
+        w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" '
+                   'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/document.xml", f'<w:document xmlns:w="{w}"><w:body><w:p><w:r><w:t>Linked file says 55</w:t></w:r></w:p></w:body></w:document>')
+    rc, log = run("plan", linked, "--level", "full")
+    check("no page view: says so and goes on with the text", rc == 0 and "note: no page view" in log and "level: text" in log, log)
+
+    sys.path.insert(0, os.path.dirname(SCRIPT))
+    import pages  # noqa: E402
+
+    check("outside links are found", pages.external_links(linked))
+    chunk = os.path.join(project, "chunk.docx")
+    found = []
+    for name, data in (("word/_rels/document.xml.rels", '<Relationships><Relationship Id="h" Type="x/aFChunk" Target="c.html"/></Relationships>'),
+                       ("word/body.bin", f'<w:document xmlns:w="{w}"><w:body><w:altChunk/></w:body></w:document>'.encode("utf-16")),
+                       ("word/document.xml", f'<w:document xmlns:w="{w}"/>')):
+        with zipfile.ZipFile(chunk, "w") as z:
+            z.writestr(name, data)
+        found.append(pages.external_links(chunk))
+    check("altChunk is not opened in Office (relationship or element); a plain file is", found == [True, True, False], found)
+    with open(os.path.join(os.path.dirname(os.path.dirname(SCRIPT)), "SKILL.md"), encoding="utf-8") as f:
+        rule = next(line for line in f if line.startswith("- Khmer:"))
+    check("prompt: nothing is added to the Khmer line", "Arabic digits go in the English only" in rule
+          and "The Khmer line stays exactly as written in the image: never add Arabic digits" in rule
+          and "After Khmer digits" not in rule, rule)
+    check("numbers: Khmer digits and thousands commas", pages.numbers("១៥ មេសា 1,100") == {"15", "1100"})
+
+    os.remove(os.path.join(home, ".claude", "settings.json"))
+    def doc2md(*args):
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(SCRIPT), "doc2md.py"), *args],
+                       capture_output=True, env=env, cwd=project, timeout=200, check=True)
+
+    def copy_of(stem):
+        return glob.glob(os.path.join(cache, stem + "-*[0-9a-f].md"))[0]
+
+    def age(path):
+        os.utime(path, (time.time() - 31 * 86400,) * 2)
+
+    def read_pages(path, *more, text="Recovered words {n}"):
+        """plan, answer every part, join"""
+        rc, log = run("plan", path, *more)
+        if rc:
+            return rc, log
+        for part in state()["parts"]:
+            answer(part, text)
+        return run("join", path)
+
+    old = os.path.join(project, "old.pdf")
+    pdf(old, ["", "An ordinary page with more than enough words on it to count as real text here.", ""])
+    read_pages(old, "--pages", "1", text="Dear reading {n}")
+    age(copy_of("old"))
+    run("plan", old)
+    fresh = os.path.getmtime(copy_of("old")) > time.time() - 3600
+    age(copy_of("old"))
+    answer(state()["parts"][0])
+    run("join", old)
+    check("join keeps the reading in a 31-day-old copy", fresh and "Dear reading 1" in read(copy_of("old"))
+          and "level: text" in read(copy_of("old")), read(copy_of("old")))
+    age(copy_of("old"))
+    doc2md(old)
+    check("a 31-day-old copy asked for is not purged", "Dear reading 1" in read(copy_of("old")), read(copy_of("old")))
+    check("no-text warning gone once those pages are read", "warning: no text" not in read(copy_of("old")), read(copy_of("old")))
+
+    def paragraphs(path, texts):
+        with zipfile.ZipFile(linked) as source, zipfile.ZipFile(path, "w") as z:
+            for name in ("[Content_Types].xml", "_rels/.rels"):
+                z.writestr(name, source.read(name))
+            body = "".join(f"<w:p><w:r><w:t>{t}</w:t></w:r></w:p>" for t in texts)
+            z.writestr("word/document.xml", f'<w:document xmlns:w="{w}"><w:body>{body}</w:body></w:document>')
+
+    blocks = os.path.join(project, "blocks.docx")
+    paragraphs(blocks, ["word " * 700] * 3)
+    read_pages(blocks, "--pages", "1-3", text="First reading {n}")
+    rc, log = read_pages(blocks, "--pages", "2", text="Second reading {n}")
+    text = read(copy_of("blocks"))
+    check("Office --pages keeps the other blocks", rc == 0 and text.count(": AI -->") == 3 and "Second reading 2" in text
+          and "First reading 1" in text and "First reading 3" in text and "First reading 2" not in text, log + text)
+    changed = text.replace("from the extracted text", "from page images")
+    with open(copy_of("blocks"), "w", encoding="utf-8") as f:
+        f.write(changed)
+    rc, log = run("plan", blocks, "--pages", "2")
+    check("Office: a part numbered differently is not merged", rc and "numbered differently" in log
+          and read(copy_of("blocks")) == changed, log)
+
+    for leftover in glob.glob(os.path.join(out, "*")):
+        os.remove(leftover)
+    khmer = os.path.join(project, "khmer.docx")
+    paragraphs(khmer, ["ព្រះរាជាណាចក្រកម្ពុជា " * 180] * 3)
+    rc, log = read_pages(khmer, "--pages", "2", text="English of block {n}")
+    head = read(copy_of("khmer")).split("\n---\n")[0]
+    check("partly translated Khmer .docx keeps its todo line", rc == 0 and "\ntodo: Khmer file not in English yet" in head
+          and "\nlevel:" not in head, log + head)
+    rc, log = run("plan", khmer)
+    left = state()["work"]
+    for part in state()["parts"]:
+        answer(part, "English of block {n}")
+    run("join", khmer)
+    head = read(copy_of("khmer")).split("\n---\n")[0]
+    check("the rest read: todo gone, copy complete", left == [1, 3] and "todo:" not in head and "\nlevel: text" in head,
+          str(left) + head)
+
+    pending = os.path.join(project, "pending.pdf")
+    pdf(pending, [""])
+    run("plan", pending)
+    answer(state()["parts"][0])
+    doc2md("--forget", pending)
+    check("--forget removes the plan and parts in --out", not glob.glob(os.path.join(out, "pending-*")), os.listdir(out))
+
+print("FAILED:", failed) if failed else print("all passed")
+sys.exit(bool(failed))

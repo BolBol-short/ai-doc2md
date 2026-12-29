@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Read(//**/*.pdf)",
+            "statusMessage": "Reading PDF via markitdown",
+            "command": "P=$(command -v py || command -v python3 || command -v python) || { echo '{\"systemMessage\":\"ai-doc2md: Python 3.10 or newer was not found, so documents are not converted. Get it at https://www.python.org/downloads/\"}'; exit 0; }; \"$P\" -I -S \"${CLAUDE_PLUGIN_ROOT}/skills/ai-doc2md/scripts/doc2md.py\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "P=$(command -v py || command -v python3 || command -v python) || exit 0; \"$P\" -I -S \"${CLAUDE_PLUGIN_ROOT}/skills/ai-doc2md/scripts/doc2md.py\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

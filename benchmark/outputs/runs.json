@@ -1,0 +1,492 @@
+{
+ "A/en-report.1": {
+  "seconds": 7.79,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/field-note.1": {
+  "seconds": 4.36,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/handbook-update.1": {
+  "seconds": 2.99,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/harvest-briefing.1": {
+  "seconds": 2.75,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/khmer-report.1": {
+  "seconds": 3.07,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/loc-papers.1": {
+  "seconds": 2.51,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/minutes-scan.1": {
+  "seconds": 1.98,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/mixed-notes.1": {
+  "seconds": 2.98,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/network-charts.1": {
+  "seconds": 2.69,
+  "tokens": 0,
+  "exit": 0
+ },
+ "A/schedules.1": {
+  "seconds": 2.36,
+  "tokens": 0,
+  "exit": 0
+ },
+ "B/khmer-report.2": {
+  "seconds": 30.0,
+  "tokens": 165259,
+  "output_tokens": 5382,
+  "startup": 40998,
+  "net_tokens": 21021,
+  "agents": 1
+ },
+ "B/minutes-scan.2": {
+  "seconds": 14.3,
+  "tokens": 156453,
+  "output_tokens": 1704,
+  "startup": 41004,
+  "net_tokens": 16610,
+  "agents": 1
+ },
+ "B/field-note.1": {
+  "seconds": 12.1,
+  "tokens": 150888,
+  "output_tokens": 1783,
+  "startup": 40907,
+  "net_tokens": 14036,
+  "agents": 1
+ },
+ "B/mixed-notes.1": {
+  "seconds": 31.8,
+  "tokens": 158994,
+  "output_tokens": 5330,
+  "startup": 40918,
+  "net_tokens": 18072,
+  "agents": 1
+ },
+ "B/schedules.1": {
+  "seconds": 12.8,
+  "tokens": 157193,
+  "output_tokens": 2082,
+  "startup": 40996,
+  "net_tokens": 16990,
+  "agents": 1
+ },
+ "B/schedules.2": {
+  "seconds": 14.4,
+  "tokens": 157393,
+  "output_tokens": 2140,
+  "startup": 41024,
+  "net_tokens": 17048,
+  "agents": 1
+ },
+ "B/khmer-report.1": {
+  "seconds": 42.5,
+  "tokens": 169653,
+  "output_tokens": 7573,
+  "startup": 41002,
+  "net_tokens": 23212,
+  "agents": 1
+ },
+ "B/network-charts.2": {
+  "seconds": 10.5,
+  "tokens": 155961,
+  "output_tokens": 1450,
+  "startup": 41008,
+  "net_tokens": 16357,
+  "agents": 1
+ },
+ "B/minutes-scan.1": {
+  "seconds": 11.8,
+  "tokens": 156166,
+  "output_tokens": 1579,
+  "startup": 40998,
+  "net_tokens": 16487,
+  "agents": 1
+ },
+ "B/harvest-briefing.1": {
+  "seconds": 10.0,
+  "tokens": 162402,
+  "output_tokens": 1125,
+  "startup": 41076,
+  "net_tokens": 19415,
+  "agents": 1
+ },
+ "B/loc-papers.1": {
+  "seconds": 33.5,
+  "tokens": 165195,
+  "output_tokens": 5131,
+  "startup": 41004,
+  "net_tokens": 21014,
+  "agents": 1
+ },
+ "B/handbook-update.1": {
+  "seconds": 10.9,
+  "tokens": 150972,
+  "output_tokens": 1313,
+  "startup": 40922,
+  "net_tokens": 14055,
+  "agents": 1
+ },
+ "B/en-report.1": {
+  "seconds": 14.5,
+  "tokens": 156973,
+  "output_tokens": 1966,
+  "startup": 41000,
+  "net_tokens": 16874,
+  "agents": 1
+ },
+ "B/network-charts.1": {
+  "seconds": 12.6,
+  "tokens": 155983,
+  "output_tokens": 1464,
+  "startup": 41006,
+  "net_tokens": 16371,
+  "agents": 1
+ },
+ "C/khmer-report.1": {
+  "seconds": 103.6,
+  "tokens": 443121,
+  "output_tokens": 13479,
+  "startup": 41318,
+  "net_tokens": 43827,
+  "agents": 1
+ },
+ "C/loc-papers.1": {
+  "seconds": 85.0,
+  "tokens": 620937,
+  "output_tokens": 10045,
+  "startup": 41300,
+  "net_tokens": 48432,
+  "agents": 1
+ },
+ "C/minutes-scan.2": {
+  "seconds": 31.1,
+  "tokens": 207757,
+  "output_tokens": 2047,
+  "startup": 41316,
+  "net_tokens": 17386,
+  "agents": 1
+ },
+ "C/minutes-scan.1": {
+  "seconds": 28.1,
+  "tokens": 207848,
+  "output_tokens": 2079,
+  "startup": 41312,
+  "net_tokens": 17430,
+  "agents": 1
+ },
+ "C/mixed-notes.1": {
+  "seconds": 69.4,
+  "tokens": 456935,
+  "output_tokens": 7768,
+  "startup": 41300,
+  "net_tokens": 27205,
+  "agents": 1
+ },
+ "C/khmer-report.2": {
+  "seconds": 109.9,
+  "tokens": 615517,
+  "output_tokens": 15316,
+  "startup": 41300,
+  "net_tokens": 49101,
+  "agents": 1
+ },
+ "C/en-report.1": {
+  "seconds": 13.0,
+  "tokens": 0,
+  "output_tokens": 0,
+  "net_tokens": 0,
+  "agents": 0
+ },
+ "C/field-note.1": {
+  "seconds": 11.4,
+  "tokens": 0,
+  "output_tokens": 0,
+  "net_tokens": 0,
+  "agents": 0
+ },
+ "C/handbook-update.1": {
+  "seconds": 16.0,
+  "tokens": 0,
+  "output_tokens": 0,
+  "net_tokens": 0,
+  "agents": 0
+ },
+ "C/harvest-briefing.1": {
+  "seconds": 14.1,
+  "tokens": 0,
+  "output_tokens": 0,
+  "net_tokens": 0,
+  "agents": 0
+ },
+ "C/network-charts.1": {
+  "seconds": 9.6,
+  "tokens": 0,
+  "output_tokens": 0,
+  "net_tokens": 0,
+  "agents": 0
+ },
+ "C/network-charts.2": {
+  "seconds": 10.9,
+  "tokens": 0,
+  "output_tokens": 0,
+  "net_tokens": 0,
+  "agents": 0
+ },
+ "C/schedules.1": {
+  "seconds": 10.8,
+  "tokens": 0,
+  "output_tokens": 0,
+  "net_tokens": 0,
+  "agents": 0
+ },
+ "C/schedules.2": {
+  "seconds": 12.5,
+  "tokens": 0,
+  "output_tokens": 0,
+  "net_tokens": 0,
+  "agents": 0
+ },
+ "D/mixed-notes.1": {
+  "seconds": 121.3,
+  "tokens": 621764,
+  "output_tokens": 14707,
+  "startup": 41358,
+  "net_tokens": 37192,
+  "agents": 1
+ },
+ "D/network-charts.1": {
+  "seconds": 28.9,
+  "tokens": 199465,
+  "output_tokens": 1955,
+  "startup": 41356,
+  "net_tokens": 13016,
+  "agents": 1
+ },
+ "D/minutes-scan.1": {
+  "seconds": 27.0,
+  "tokens": 208095,
+  "output_tokens": 2103,
+  "startup": 41356,
+  "net_tokens": 17446,
+  "agents": 1
+ },
+ "D/khmer-report.1": {
+  "seconds": 105.3,
+  "tokens": 425316,
+  "output_tokens": 15214,
+  "startup": 41362,
+  "net_tokens": 35140,
+  "agents": 1
+ },
+ "D/field-note.1": {
+  "seconds": 26.8,
+  "tokens": 201461,
+  "output_tokens": 2143,
+  "startup": 41376,
+  "net_tokens": 13385,
+  "agents": 1
+ },
+ "D/handbook-update.1": {
+  "seconds": 35.3,
+  "tokens": 200431,
+  "output_tokens": 1732,
+  "startup": 41374,
+  "net_tokens": 13177,
+  "agents": 1
+ },
+ "D/schedules.1": {
+  "seconds": 24.8,
+  "tokens": 204250,
+  "output_tokens": 2361,
+  "startup": 41354,
+  "net_tokens": 14753,
+  "agents": 1
+ },
+ "D/harvest-briefing.1": {
+  "seconds": 27.5,
+  "tokens": 203159,
+  "output_tokens": 1545,
+  "startup": 41374,
+  "net_tokens": 14529,
+  "agents": 1
+ },
+ "D/network-charts.2": {
+  "seconds": 21.5,
+  "tokens": 199237,
+  "output_tokens": 1834,
+  "startup": 41364,
+  "net_tokens": 12887,
+  "agents": 1
+ },
+ "D/loc-papers.1": {
+  "seconds": 88.2,
+  "tokens": 622991,
+  "output_tokens": 11050,
+  "startup": 41382,
+  "net_tokens": 49677,
+  "agents": 1
+ },
+ "D/minutes-scan.2": {
+  "seconds": 22.4,
+  "tokens": 207938,
+  "output_tokens": 2000,
+  "startup": 41370,
+  "net_tokens": 17339,
+  "agents": 1
+ },
+ "D/en-report.1": {
+  "seconds": 25.1,
+  "tokens": 203822,
+  "output_tokens": 2207,
+  "startup": 41376,
+  "net_tokens": 14523,
+  "agents": 1
+ },
+ "D/khmer-report.2": {
+  "seconds": 99.9,
+  "tokens": 527761,
+  "output_tokens": 14227,
+  "startup": 41378,
+  "net_tokens": 47424,
+  "agents": 1
+ },
+ "D/schedules.2": {
+  "seconds": 23.5,
+  "tokens": 204335,
+  "output_tokens": 2362,
+  "startup": 41368,
+  "net_tokens": 14758,
+  "agents": 1
+ },
+ "B2/schedules.2": {
+  "seconds": 16.1,
+  "tokens": 157916,
+  "output_tokens": 2331,
+  "startup": 41071,
+  "net_tokens": 17239,
+  "agents": 1
+ },
+ "B2/en-report.1": {
+  "seconds": 14.0,
+  "tokens": 157048,
+  "output_tokens": 1892,
+  "startup": 41077,
+  "net_tokens": 16798,
+  "agents": 1
+ },
+ "B2/handbook-update.1": {
+  "seconds": 10.3,
+  "tokens": 151319,
+  "output_tokens": 1341,
+  "startup": 41016,
+  "net_tokens": 14086,
+  "agents": 1
+ },
+ "B2/khmer-report.1": {
+  "seconds": 57.9,
+  "tokens": 371224,
+  "output_tokens": 8776,
+  "startup": 41098,
+  "net_tokens": 36153,
+  "agents": 1
+ },
+ "B2/minutes-scan.1": {
+  "seconds": 23.2,
+  "tokens": 334389,
+  "output_tokens": 2565,
+  "startup": 41083,
+  "net_tokens": 20011,
+  "agents": 1
+ },
+ "B2/network-charts.1": {
+  "seconds": 13.5,
+  "tokens": 156759,
+  "output_tokens": 1701,
+  "startup": 41104,
+  "net_tokens": 16610,
+  "agents": 1
+ },
+ "B2/network-charts.2": {
+  "seconds": 14.0,
+  "tokens": 156991,
+  "output_tokens": 1819,
+  "startup": 41100,
+  "net_tokens": 16730,
+  "agents": 1
+ },
+ "B2/loc-papers.1": {
+  "seconds": 47.2,
+  "tokens": 376075,
+  "output_tokens": 6295,
+  "startup": 41058,
+  "net_tokens": 37868,
+  "agents": 1
+ },
+ "B2/minutes-scan.2": {
+  "seconds": 23.6,
+  "tokens": 335634,
+  "output_tokens": 2726,
+  "startup": 41078,
+  "net_tokens": 20335,
+  "agents": 1
+ },
+ "B2/harvest-briefing.1": {
+  "seconds": 11.2,
+  "tokens": 163209,
+  "output_tokens": 1357,
+  "startup": 41182,
+  "net_tokens": 19652,
+  "agents": 1
+ },
+ "B2/schedules.1": {
+  "seconds": 14.7,
+  "tokens": 157725,
+  "output_tokens": 2228,
+  "startup": 41092,
+  "net_tokens": 17139,
+  "agents": 1
+ },
+ "B2/khmer-report.2": {
+  "seconds": 65.3,
+  "tokens": 458258,
+  "output_tokens": 10173,
+  "startup": 41092,
+  "net_tokens": 42005,
+  "agents": 1
+ },
+ "B2/field-note.1": {
+  "seconds": 14.6,
+  "tokens": 151520,
+  "output_tokens": 1946,
+  "startup": 41006,
+  "net_tokens": 14202,
+  "agents": 1
+ },
+ "B2/mixed-notes.1": {
+  "seconds": 78.2,
+  "tokens": 709270,
+  "output_tokens": 10712,
+  "startup": 41012,
+  "net_tokens": 44396,
+  "agents": 1
+ }
+}

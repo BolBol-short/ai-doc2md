@@ -1,0 +1,8 @@
+{
+  "name": "ai-doc2md",
+  "version": "1.0.0",
+  "description": "Turns PDF and Office files into Markdown that AI agents can share.",
+  "author": { "name": "BolBol-short" },
+  "license": "MIT",
+  "keywords": ["pdf", "docx", "pptx", "markdown", "ocr", "khmer", "agent-skills"]
+}

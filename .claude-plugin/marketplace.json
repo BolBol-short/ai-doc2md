@@ -1,0 +1,6 @@
+{
+  "name": "ai-doc2md",
+  "description": "ai-doc2md: PDF and Office files to Markdown that AI agents can share",
+  "owner": { "name": "BolBol-short" },
+  "plugins": [{ "name": "ai-doc2md", "source": "./", "description": "Turns PDF and Office files into Markdown that AI agents can share" }]
+}

@@ -1,0 +1,9 @@
+Convert a document to Markdown. The document is available only as page images, in this order:
+<one absolute path per page: .../page-1.png>
+
+Read each image, then write the whole document as one Markdown file to <folder>/output.md
+- Copy all text exactly as written, in its original language and reading order.
+- Write tables as Markdown tables and formulas as LaTeX.
+- For each chart or picture, add a short description that states the labels and values it shows.
+
+Use only the Read and Write tools, only on the files named above. Do not use skills. When finished, reply with the single word done.

@@ -1,0 +1,415 @@
+"""Run: py -3 test_doc2md.py   (needs the markitdown uv tool; uses a throwaway home, never the real cache)"""
+import concurrent.futures
+import contextlib
+import ctypes
+import glob
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills", "ai-doc2md", "scripts", "doc2md.py")
+# a throwaway home hides a uv install under the real one, so point at the real tool folder
+TOOLS = os.environ.get("UV_TOOL_DIR") or os.path.join(os.path.expanduser("~"), ".local", "share", "uv", "tools")
+failed = 0
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def check(name, ok, info=""):
+    global failed
+    failed += not ok
+    print("ok  " if ok else "FAIL", name, "" if ok else str(info)[:300])
+
+
+def pdf(path, text):
+    body = f"BT /F1 11 Tf 40 750 Td ({text}) Tj ET"
+    objs = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Count 1/Kids[4 0 R]>>",
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents 5 0 R>>",
+            f"<</Length {len(body)}>>\nstream\n{body}\nendstream"]
+    out, offs = "%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n"
+    xref = len(out)
+    out += "xref\n0 6\n0000000000 65535 f \n" + "".join(f"{o:010} 00000 n \n" for o in offs)
+    out += f"trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n"
+    with open(path, "w", newline="") as f:
+        f.write(out)
+
+
+def pdfn(path, texts):
+    """One page per text; a text of capitals only is drawn in a font whose ToUnicode makes A..Y Khmer."""
+    cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /K def 1 begincodespacerange <00> <FF> "
+            "endcodespacerange 1 beginbfrange <41> <59> <1780> endbfrange endcmap end end")
+    objs = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/ToUnicode 5 0 R>>",
+            f"<</Length {len(cmap)}>>\nstream\n{cmap}\nendstream"]
+    kids = []
+    for text in texts:
+        font = "F2" if text.isalpha() and text.isupper() else "F1"
+        body = f"BT /{font} 11 Tf 40 750 Td ({text}) Tj ET"
+        objs.append("<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>"
+                    f"/Contents {len(objs) + 2} 0 R>>")
+        kids.append(f"{len(objs)} 0 R")
+        objs.append(f"<</Length {len(body)}>>\nstream\n{body}\nendstream")
+    objs[1] = f"<</Type/Pages/Count {len(texts)}/Kids[{' '.join(kids)}]>>"
+    out, offs = "%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n" + "".join(f"{o:010} 00000 n \n" for o in offs)
+    out += f"trailer\n<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n"
+    with open(path, "w", newline="") as f:
+        f.write(out)
+
+
+def docx(path, text):
+    w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   f'<Relationship Id="r1" Type="{rel}" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/document.xml", f'<w:document xmlns:w="{w}"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>')
+
+
+with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=True) as tmp:
+    tmp = os.path.realpath(tmp)
+    home, project, outside = (os.path.join(tmp, n) for n in ("home", "project", "outside"))
+    for folder in (home, project, outside, os.path.join(home, ".claude")):
+        os.makedirs(folder, exist_ok=True)
+    cache = os.path.join(home, ".ai-doc2md", "cache")
+    env = dict(os.environ, USERPROFILE=home, HOME=home, CLAUDE_PROJECT_DIR=project)
+    if os.name != "nt":
+        env["UV_TOOL_DIR"] = TOOLS
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    env.pop("AI_DOC2MD_CACHE", None)
+
+    def run(*args, payload=None):
+        r = subprocess.run([sys.executable, SCRIPT, *args], input=json.dumps(payload).encode() if payload else b"",
+                           capture_output=True, env=env, cwd=project, timeout=200)
+        return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+
+    def hook(path, **tool_input):
+        rc, out, err = run(payload={"hook_event_name": "PreToolUse", "tool_name": "Read", "cwd": project,
+                                    "tool_input": {"file_path": path, **tool_input}})
+        check("hook exits 0 " + os.path.basename(path), rc == 0, err)
+        return json.loads(out)["hookSpecificOutput"] if out else {}
+
+    def batch(path, mode="default"):
+        rc, out, err = run(payload={"hook_event_name": "PostToolBatch", "cwd": project, "permission_mode": mode, "tool_calls": [
+            {"tool_name": "Read", "tool_input": {"file_path": path},
+             "tool_response": "<tool_use_error>This tool cannot read binary files.</tool_use_error>"}]})
+        check("batch exits 0 " + os.path.basename(path), rc == 0, err)
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def cached():
+        return glob.glob(os.path.join(cache, "*.md"))
+
+    def rules(**permissions):
+        with open(os.path.join(home, ".claude", "settings.json"), "w") as f:
+            json.dump({"permissions": permissions}, f)
+
+    report = os.path.join(project, "My Report ខ្មែរ.PDF")
+    pdf(report, "An ordinary page of text with more than enough words to count, number 4821.")
+    out = hook(report, offset=2, limit=5)
+    md = out.get("updatedInput", {}).get("file_path", "")
+    check("uppercase ext, spaces and Khmer in name: rewritten", md.startswith(cache) and md.endswith(".md"), out)
+    check("other input fields kept", out.get("updatedInput", {}).get("offset") == 2)
+    check("never answers allow", "permissionDecision" not in out)
+    with open(md, encoding="utf-8") as f:
+        text = f.read()
+    check("header and content", text.startswith("source: " + report) and "4821" in text and "--render" in text, text)
+    stamp = os.stat(md).st_mtime - 86400
+    os.utime(md, (stamp, stamp))
+    hook(report)
+    check("cache hit: one file, touched", len(cached()) == 1 and os.stat(md).st_mtime > stamp + 3600)
+    check("pages goes to the original", hook(report, pages="1") == {})
+    for bad in (r"\\server\share\a.pdf", "//server/share/a.pdf", r"\\?\C:\a.pdf", "https://example.com/a.pdf"):
+        out = hook(bad)
+        check("refuses " + bad, "updatedInput" not in out and "not a local file" in out.get("additionalContext", ""), out)
+    check("command line refuses URL", run("https://example.com/a.pdf")[0] != 0)
+
+    pdf(report, "A changed page of text with more than enough words to count, number 9999.")
+    md2 = hook(report).get("updatedInput", {}).get("file_path", "")
+    check("changed file converted again", md2 and md2 != md)
+
+    rc, out, err = run("--forget", report)
+    check("--forget removes current and older copies", rc == 0 and not cached(), out + err + str(cached()))
+
+    scan = os.path.join(project, "scan.pdf")
+    pdf(scan, "x")
+    for attempt in ("first", "cached"):
+        out = hook(scan)
+        check(f"scan passes through with a reason ({attempt})", "updatedInput" not in out and "no text" in out.get("additionalContext", ""), out)
+    broken = os.path.join(project, "broken.pdf")
+    with open(broken, "wb") as f:
+        f.write(b"%PDF-1.7\nnot a pdf")
+    out = hook(broken)
+    check("corrupt file passes through with a reason", "updatedInput" not in out and "failed" in out.get("additionalContext", ""), out)
+    check("no temp files left", not glob.glob(os.path.join(cache, "*.tmp")))
+
+    if os.name == "nt":
+        offline = os.path.join(project, "cloud.pdf")
+        pdf(offline, "cloud only placeholder stand-in with plenty of words on the page")
+        ctypes.windll.kernel32.SetFileAttributesW(offline, 0x1000)
+        out = hook(offline)
+        check("offline/cloud-only file not converted", "cloud-only" in out.get("additionalContext", ""), out)
+
+    doc = os.path.join(project, "notes.DocX")
+    docx(doc, "Pangolin paragraph ខ្មែរ")
+    note = batch(doc)
+    check("office file converted after Read refused it", "Read this instead" in note, note)
+    with open(note.rsplit(": ", 1)[1].strip(), encoding="utf-8") as f:
+        check("docx Khmer exact", "Pangolin paragraph ខ្មែរ" in f.read())
+    far = os.path.join(outside, "far.docx")
+    docx(far, "Outside the project")
+    before = len(cached())
+    note = batch(far)
+    check("outside the project: asks for the command, converts nothing", "outside the project" in note and len(cached()) == before, note)
+    check("bypassPermissions converts outside", "Read this instead" in batch(far, "bypassPermissions"))
+
+    farpdf = os.path.join(outside, "far.pdf")
+    pdf(farpdf, "A page outside the project with more than enough words on it to count.")
+    before = len(cached())
+    check("PDF outside the project: Read left alone", hook(farpdf) == {} and len(cached()) == before)
+    rc, out, err = run(payload={"hook_event_name": "PostToolBatch", "cwd": project, "tool_calls": [
+        {"tool_name": "Read", "tool_input": {"file_path": farpdf}, "tool_response": "<tool_use_error>permission denied</tool_use_error>"}]})
+    check("refused outside PDF is not converted", not out and len(cached()) == before, out + err)
+    rc, out, err = run(payload={"hook_event_name": "PostToolBatch", "cwd": project, "tool_calls": [
+        {"tool_name": "Read", "tool_input": {"file_path": farpdf}, "tool_response": [{"type": "text", "text": "PDF file read: x"}]}]})
+    check("allowed outside PDF is then converted", "for other agents" in out and len(cached()) == before + 1, out + err)
+
+    farscan = os.path.join(outside, "farscan.pdf")
+    pdf(farscan, "y")
+    rc, out, err = run(payload={"hook_event_name": "PostToolBatch", "cwd": project, "tool_calls": [
+        {"tool_name": "Read", "tool_input": {"file_path": farscan}, "tool_response": [{"type": "text", "text": "PDF file read: x"}]}]})
+    check("allowed outside scan: told the reading route", "pages.py" in out and "for other agents" not in out, out + err)
+
+    secret = os.path.join(project, "secret", "plan.docx")
+    os.makedirs(os.path.dirname(secret))
+    docx(secret, "Do not convert")
+    slashed = "//" + secret[0].lower() + secret[2:].replace("\\", "/") if os.name == "nt" else "/" + secret
+    for kind in ("deny", "ask"):
+        for rule in (f"Read({slashed})", "Read(secret/**)", "Read(**/*.docx)", "Read"):
+            rules(**{kind: [rule]})
+            before = len(cached())
+            check(f"{kind} {rule[:24]} skips", batch(secret) == "" and run(secret)[0] != 0 and len(cached()) == before)
+    rules(deny=["Read(**/*.env)", "Edit(secret/**)"])
+    check("unrelated rules do not skip", "Read this instead" in batch(secret))
+
+    same = os.path.join(project, "parallel.docx")
+    docx(same, "Parallel " * 2000)
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        results = list(pool.map(lambda _: run(same), range(6)))
+    check("six readers at once: one complete copy", len({r[1] for r in results}) == 1 and all(r[0] == 0 for r in results)
+          and len(glob.glob(os.path.join(cache, "parallel-*"))) == 1, results)
+
+    keep = os.path.join(cache, "my-notes.txt")  # AI_DOC2MD_CACHE may point at a folder with other files
+    with open(keep, "w") as f:
+        f.write("mine")
+    os.utime(keep, (time.time() - 99 * 86400,) * 2)
+    old = os.path.join(cache, "stale-0000000000000000.md")
+    with open(old, "w") as f:
+        f.write("stale")
+    os.utime(old, (time.time() - 31 * 86400,) * 2)
+    run(report)
+    check("copies unused for 30 days purged", not os.path.exists(old))
+    check("other files in the cache folder are never purged", os.path.exists(keep))
+    # B3: a user's own files that only look a little like ours
+    theirs = [os.path.join(cache, n) for n in ("main-0123456789abcdef.js", "tmpdata.tmp")]
+    for path in theirs:
+        with open(path, "w") as f:
+            f.write("mine")
+        os.utime(path, (time.time() - 99 * 86400,) * 2)
+    run(report)
+    check("purge deletes only the script's own names", all(map(os.path.exists, theirs)))
+
+    # B2: --forget with the cache pointed at a documents folder
+    env["AI_DOC2MD_CACHE"] = docs = os.path.join(tmp, "docs")
+    os.makedirs(docs)
+    theirs = [os.path.join(docs, n) for n in ("report.md", "annual-report.docx", "q3-report.xlsx")]
+    for path in theirs:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"source: {report}\n\nmy own note\n")
+    run(report)
+    run("--forget", report)
+    check("--forget leaves the user's files", sorted(n for n in os.listdir(docs) if not n.endswith(".lock"))
+          == sorted(map(os.path.basename, theirs)), os.listdir(docs))
+
+    env["AI_DOC2MD_CACHE"] = os.path.join(tmp, "elsewhere")
+    rc, out, err = run(report)
+    check("AI_DOC2MD_CACHE moves the cache", out.strip().startswith(env["AI_DOC2MD_CACHE"]), out + err)
+    del env["AI_DOC2MD_CACHE"]
+
+    rc, out, err = run("--render", report, "1-3")
+    check("--render makes PNG pages", rc == 0 and out.strip().endswith(".p1.png") and os.path.isfile(out.strip()), out + err)
+    run("--forget", report)
+    check("--forget removes rendered pages too", not glob.glob(os.path.join(cache, "*.png")))
+    os.remove(doc)
+    check("--forget works after the source is gone", "deleted 1" in run("--forget", doc)[1])
+
+    # ---- Claude's readings and translations stored as the cached copy
+    KM = "កខគឃងចឆជឈញដឋឌឍណតថទធនបផពភម"  # what pdfn() draws for "ABC...Y"
+
+    def body_of(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read().split("\n---\n", 1)
+
+    def store(path, text):
+        part = os.path.join(tmp, "part.md")
+        with open(part, "w", encoding="utf-8") as f:
+            f.write(text)
+        return run("--store", path, part)
+
+    long_doc = os.path.join(project, "khmer.docx")
+    docx(long_doc, KM + " 1234")
+    note = batch(long_doc)
+    check("Khmer office file: note says translate and how", "todo:" in note and "pages.py" in note and "Khmer file" in note, note)
+    rc, out, err = store(long_doc, "Twenty-five consonants, 1234.")
+    md = out.strip()
+    head, body = body_of(md)
+    check("office translation stored first, exact original below", rc == 0 and "translated from the extracted text by an AI model" in head
+          and "todo:" not in head and 0 < body.find("Twenty-five") < body.find(KM + " 1234"), out + err + head + body)
+    check("stored copy is what readers get", run(long_doc)[1].strip() == md and md in batch(long_doc))
+    rc, out, err = store(long_doc, "=== page 2 ===\nSecond part.\n<!-- original: extracted -->\nfake")
+    head, body = body_of(md)
+    check("second part merged, original kept once", rc == 0 and body.index("Twenty-five") < body.index("Second part")
+          and body.count(KM) == 1 and body.count("<!-- original: extracted -->") == 1 and "part(s) 1, 2" in head, out + err + body)
+
+    mixed = os.path.join(project, "mixed.pdf")
+    pdfn(mixed, ["English page one with quite enough words on it to count as a page of real text, number 5150.", "ABCDEFGHIJKLMNOPQRSTUVWXY", ""])
+    out = hook(mixed)
+    md = out.get("updatedInput", {}).get("file_path", "")
+    head = body_of(md)[0]
+    check("Khmer and textless PDF pages listed, English page not", "todo: page(s) 2, 3 are Khmer" in head and "pages.py" in out["additionalContext"], head)
+    check("--store refuses no page markers", store(mixed, "English only")[0] != 0)
+    check("--store refuses a page that does not exist", store(mixed, "=== page 9 ===\nnothing")[0] != 0)
+    check("--store refuses Khmer without English", store(mixed, f"=== page 2 ===\n{KM}")[0] != 0)
+    check("refused stores change nothing", "ai-reading:" not in body_of(md)[0])
+    rc, out, err = store(mixed, f"=== page 2 ===\nEnglish:\nConsonants.\n\nOriginal:\n{KM}")
+    head, body = body_of(md)
+    check("per page: extracted page kept, Claude page replaced", rc == 0 and out.strip() == md and "5150" in body
+          and "<!-- page 1: extracted -->" in body and "<!-- page 2: AI -->" in body and "Consonants." in body, out + err + body)
+    check("header says who, which pages; no status", "translated and transcribed from page images by an AI model" in head
+          and "page(s) 2 of 3" in head and "status:" not in head and "todo: page(s) 3 " in head, head)
+    out = hook(mixed)
+    check("hook serves the stored copy and says so", out.get("updatedInput", {}).get("file_path") == md
+          and "by an AI model" in out["additionalContext"], out)
+
+    scan2 = os.path.join(project, "scan2.pdf")
+    pdfn(scan2, ["", ""])
+    out = hook(scan2)
+    check("scan: note gives the reading route", "updatedInput" not in out and "pages.py" in out.get("additionalContext", ""), out)
+    md = store(scan2, "=== page 1 ===\nFirst scanned page.")[1].strip()
+    head = body_of(md)[0]
+    check("partly stored scan: served, rest listed", "todo: page(s) 2 " in head and "status:" not in head
+          and "transcribed from page images by an AI model" in head and "translated and" not in head, head)
+    store(scan2, "=== page 2 ===\nSecond scanned page.")
+    head, body = body_of(md)
+    check("later pages merged", "First scanned" in body and "Second scanned" in body and "todo:" not in head
+          and "page(s) 1, 2 of 2" in head, head + body)
+    longpdf = os.path.join(project, "long.pdf")
+    pdfn(longpdf, [f"Long document page {i} with more than enough words on it to count." for i in range(1, 102)])
+    rc, out, err = store(longpdf, "=== page 2 ===\nRead by Claude.")
+    body = body_of(out.strip())[1] if rc == 0 else ""
+    check("PDF over 100 pages stored without splitting", "page 101 with" in body and "Read by Claude" in body
+          and body.count(": extracted -->") == 100, err)
+    run("--forget", longpdf)
+
+    both = os.path.join(project, "both.pdf")
+    pdfn(both, ["", "", "", ""])
+    run(both)
+
+    def one(n):
+        part = os.path.join(tmp, f"part{n}.md")
+        with open(part, "w", encoding="utf-8") as f:
+            f.write(f"=== page {n} ===\nWriter {n} was here.")
+        return run("--store", both, part, f"model {n}")
+
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(one, range(1, 5)))
+    body = body_of(results[0][1].strip())[1]
+    check("four stores at the same moment keep every page", all(r[0] == 0 for r in results)
+          and all(f"Writer {n} was here." in body for n in range(1, 5)), str(results) + body)
+
+    rules(deny=["Read(**/*.pdf)"])
+    check("--store respects Read deny rules", store(scan2, "=== page 1 ===\nx")[0] != 0)
+    rules()
+
+    rc, out, err = run("--render", mixed, "1", "1100")
+    png = out.strip()
+    with open(png, "rb") as f:
+        size = f.read(24)[16:]
+    check("--render with a long edge", rc == 0 and max(int.from_bytes(size[:4], "big"), int.from_bytes(size[4:], "big")) == 1100, out + err)
+    for path in (mixed, long_doc, scan2):
+        run("--forget", path)
+    check("--forget deletes stored readings", not glob.glob(os.path.join(cache, "mixed-*")) + glob.glob(os.path.join(cache, "khmer-*"))
+          + glob.glob(os.path.join(cache, "scan2-*")))
+
+# markitdown nowhere to be found: the hook stays quiet and installs nothing; the command line says what to do
+if subprocess.run([sys.executable, "-I", "-c", "import markitdown"], capture_output=True).returncode:
+    with tempfile.TemporaryDirectory(prefix="doc2md-bare-", ignore_cleanup_errors=True) as bare:
+        nothing = dict(os.environ, **{v: bare for v in ("USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "UV_TOOL_DIR",
+                                                        "PIPX_HOME", "XDG_DATA_HOME", "CLAUDE_PROJECT_DIR")})
+        nothing.pop("AI_DOC2MD_CACHE", None)
+        doc = os.path.join(bare, "a.pdf")
+        pdf(doc, "A page with more than enough words on it to count as real text.")
+        read = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read", "cwd": bare, "tool_input": {"file_path": doc}})
+        r = subprocess.run([sys.executable, SCRIPT], input=read.encode(), capture_output=True, env=nothing, cwd=bare)
+        check("no markitdown: hook says nothing", r.returncode == 0 and not r.stdout, r.stdout + r.stderr)
+        r = subprocess.run([sys.executable, SCRIPT, doc], capture_output=True, env=nothing, cwd=bare)
+        check("no markitdown: command line points to --setup", r.returncode and b"--setup" in r.stderr, r.stderr)
+        check("no markitdown: nothing installed", not os.path.exists(os.path.join(bare, ".ai-doc2md", "venv")))
+
+sys.path.insert(0, os.path.dirname(SCRIPT))
+import importlib.util  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("doc2md", SCRIPT)
+doc2md = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(doc2md)
+check("broken Khmer noticed", bool(doc2md.BROKEN_KHMER.search("ក ាំ")))
+check("good Khmer accepted", not doc2md.BROKEN_KHMER.search("កម្ពុជាជាប្រទេសមួយ សេដ្ឋកិច្ច ខ្ញុំ ស្ត្រី"))
+doc2md.TIMEOUT = 0.01
+try:
+    doc2md.child("--child", "x.pdf", "x.md")
+    check("conversion timeout", False)
+except doc2md.Skip as e:
+    check("conversion timeout", "took over" in str(e), e)
+
+# B1: a file name that would run as code is not put into a command; control characters are refused
+for name in ("q3$(touch X).pdf", "a`b.pdf", 'a"b.pdf', "a\u201db.pdf"):
+    check(f"not quoted into a command: {name!a}", name not in doc2md.todo_line(name, [1]) + doc2md.quoted(name))
+check("ordinary path still quoted", doc2md.quoted("C:\\a b\\c.pdf") == '"C:\\a b\\c.pdf"')
+try:
+    doc2md.resolve("a\nb.pdf", ".")
+    check("control characters refused", False)
+except doc2md.Skip as e:
+    check("control characters refused", "control" in str(e), e)
+
+# B4: --setup must not run venv or pip from the folder it was started in
+ran_in, was = [], (os.getcwd(), subprocess.run)
+with tempfile.TemporaryDirectory(prefix="doc2md-setup-", ignore_cleanup_errors=True) as data:
+    doc2md.DATA, doc2md.PRIVATE = data, os.path.join(data, "venv")
+    doc2md.find_markitdown = lambda: (None, "0.0.1")
+    subprocess.run = lambda step, **_: ran_in.append(os.getcwd()) or subprocess.CompletedProcess(step, 1)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            doc2md.setup()
+    except SystemExit:
+        pass
+    finally:
+        subprocess.run = was[1]
+        os.chdir(was[0])
+    check("--setup runs in its own folder", ran_in and os.path.samefile(ran_in[0], data), ran_in)
+
+print("FAILED:", failed) if failed else print("all passed")
+sys.exit(bool(failed))
