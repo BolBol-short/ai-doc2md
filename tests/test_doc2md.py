@@ -341,10 +341,14 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     check("a later part merges into the whole file", "whole file in English" in body and "Later part." in body
           and "section(s) 1, 2 (section 1 is the whole file" in head and body.count(KM) == 1, head + body)
     before = body_of(md)
+    for marker in ("=== slide 2 ===", "=== Page 2 ===", "<!-- page 2 -->", "  === page 2", "==block 2==", "===== page 2 image: x"):
+        rc, out, err = store(parts_doc, f"Intro.\n{marker}\nText.")
+        check(f"a mistyped marker is refused: {marker}", rc == 1 and "=== page N ===" in err and marker.strip() in err
+              and body_of(md) == before, out + err)
     rc, out, err = store(parts_doc, "=== page 1 ===\nOne block only.")
     check("a part never replaces a whole translation", rc == 1 and "in one piece" in err and "--forget" in err
           and body_of(md) == before, out + err)
-    rc, out, err = store(parts_doc, "The whole file again.")
+    rc, out, err = store(parts_doc, "The whole file again.\n=====\n== Summary ==\n<!-- Slide number: 2 -->\nSee page 2.")
     check("the complete text can be stored again", rc == 0 and "The whole file again." in body_of(md)[1], out + err)
     with open(md, encoding="utf-8") as f:
         old = f.read().replace("section(s) 1 (section 1 is the whole file in one piece)", "part(s) 1")

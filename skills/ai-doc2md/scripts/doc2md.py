@@ -437,10 +437,19 @@ def escape(text):
     return re.sub(r"<!--(?= (page|original))", "<! --", text.strip())
 
 
+# a line meant as a marker: "=== slide 2", "== Page 2 ==", "<!-- page 2 -->" (not markitdown's "<!-- Slide number: 2 -->")
+NEARLY_MARK = re.compile(r"^[ \t]*(?:={2,}[ \t]*(?:page|slide|block)s?[ \t#:]*\d|<!--[ \t]*(?:page|slide|block)[ \t]*\d).*$",
+                         re.M | re.I)
+
+
 def read_pages(pdf, text_path):
     """({page: text}, True if marked) from a --store file, which has "=== page N ===" before each page."""
     with open(text_path, encoding="utf-8-sig") as f:
         new = f.read()
+    for line in NEARLY_MARK.findall(new):
+        if not re.fullmatch(r"=== page \d+ ===[ \t]*", line):
+            raise Skip(f"'{line.strip()[:60]}' is not a page marker. Write it exactly as '=== page N ===' on its own line "
+                       "(also for slides and text blocks), or reword the line")
     parts = re.split(r"^=== page (\d+) ===[ \t]*$", new, flags=re.M)
     marked = len(parts) > 1
     if not marked and not pdf:
