@@ -537,7 +537,7 @@ def forget(path):
     for record in (n for n in gone if n.endswith(".plan.txt")):  # the --out folders `pages plan` used
         with open(os.path.join(CACHE, record), encoding="utf-8") as f:
             folders = {line for line in f.read().splitlines() if not line.startswith("source: ")}
-        ours = re.compile(f"-{record[-25:-9]}" + r"\.(plan\.json|export\.pdf(\.pid)?|out\d+\.md)$")
+        ours = re.compile(f"-{record[-25:-9]}" + r"\.(plan\.json|export\.pdf(\.pid)?|office-\d+\.md|out\d+\.md)$")
         for folder in filter(os.path.isdir, folders):
             for name in filter(ours.search, os.listdir(folder)):
                 os.remove(os.path.join(folder, name))

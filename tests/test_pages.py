@@ -298,6 +298,10 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
         run("plan", path)
         stem = os.path.basename(path)[:-4]
         answer(json.loads(read(glob.glob(os.path.join(out, stem + "-*.plan.json"))[0]))["parts"][0])
+    for stem in ("goné", "kept"):  # the Office text a killed `pages` run leaves in --out
+        name = glob.glob(os.path.join(out, stem + "-*.plan.json"))[0].removesuffix(".plan.json")
+        with open(name + ".office-1234.md", "w", encoding="utf-8") as f:
+            f.write("document text")
     others = working("kept")
     os.remove(gone)
     doc2md("--forget", gone)

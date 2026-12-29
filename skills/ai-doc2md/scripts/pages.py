@@ -37,7 +37,7 @@ def slashed(path):
 # ---------------------------------------------------------------- Office
 def office_text(real, out_dir):
     """markitdown's own text of an Office file, straight from doc2md's converter."""
-    tmp = os.path.join(out_dir, f"office-{os.getpid()}.md")
+    tmp = os.path.join(out_dir, f"{d.cache_name(real)}.office-{os.getpid()}.md")  # --forget finds it by the key
     try:
         d.child("--child", real, tmp)
         with open(tmp, encoding="utf-8") as f:
