@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unicodedata
 
 NAME = "ai-doc2md"
@@ -97,6 +98,10 @@ MAX_UNPACKED = 256 * 1024 * 1024  # bytes of an Office file once unzipped
 WORD_REPAIRS = [(re.compile(rb"</?w:(?:fldSimple|customXml|dir|bdo)(?=[\s/>])(?:[^>\"']|\"[^\"]*\"|'[^']*')*>"), b""),
                 (re.compile(rb"<w:cr\s*/>"), b"<w:br/>"), (re.compile(rb"<w:ptab\b[^>]*/>"), b"<w:tab/>"),
                 (re.compile(rb"<w:br\b(?=[^>]*\sw:type\s*=\s*[\"'](?:page|column)[\"'])[^>]*/>"), b"<w:br/>")]
+
+# markitdown imports the packages of all its converters; each of these needs only its own
+NEEDS = {".pdf": ("pdfminer", "pdfplumber"), ".docx": ("mammoth",), ".pptx": ("pptx",)}
+UNUSED = ("azure", "olefile", "openpyxl", "pandas", "pydub", "speech_recognition", "xlrd", "youtube_transcript_api")
 
 
 class Skip(Exception):
@@ -1047,6 +1052,21 @@ def sheets_markdown(source, ext):
 def markdown(source, ext):
     if ext in (".xlsx", ".xls"):
         return sheets_markdown(source, ext)
+    if "markitdown" not in sys.modules:  # a faster import first; anything odd and the ordinary one below runs
+        skip = set(UNUSED).union(*NEEDS.values()).difference(NEEDS[ext], sys.modules)
+        sys.modules.update(dict.fromkeys(skip))  # "import x" now raises ImportError, which markitdown expects
+        # magika loads a neural network to guess the type; the extension has already chosen the converter
+        sys.modules["magika"] = stub = types.ModuleType("magika")
+        stub.Magika = lambda: types.SimpleNamespace(identify_stream=lambda _: types.SimpleNamespace(status="skipped"))
+        try:
+            return run_markitdown(source, ext)
+        except Exception:
+            for name in [*skip, "magika", *(n for n in sys.modules if n.split(".")[0] == "markitdown")]:
+                sys.modules.pop(name, None)
+    return run_markitdown(source, ext)
+
+
+def run_markitdown(source, ext):
     from markitdown import MarkItDown, converters
     # only the converter for this extension: no plain-text or zip fallback for a broken file
     md = MarkItDown(enable_builtins=False, enable_plugins=False)

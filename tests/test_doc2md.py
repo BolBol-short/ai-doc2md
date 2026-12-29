@@ -936,6 +936,28 @@ doc2md = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(doc2md)
 check("broken Khmer noticed", bool(doc2md.BROKEN_KHMER.search("ក ាំ")))
 check("good Khmer accepted", not doc2md.BROKEN_KHMER.search("កម្ពុជាជាប្រទេសមួយ សេដ្ឋកិច្ច ខ្ញុំ ស្ត្រី"))
+# pandas and magika's onnxruntime cost seconds, and no PDF, Word or PowerPoint conversion uses them
+with tempfile.TemporaryDirectory(prefix="doc2md-light-", ignore_cleanup_errors=True) as tmp:
+    python = doc2md.find_markitdown()[0]
+    paged, word, out = (os.path.join(tmp, n) for n in ("paged.pdf", "repaired.docx", "out.md"))
+    pdfn(paged, ["The first page, with words on it.", "The second page, with words on it."])
+    docx(word, body="<w:p><w:r><w:t>One</w:t><w:cr/><w:t>two</w:t></w:r></w:p>")  # goes through repaired()
+    slides = os.path.join(os.path.dirname(SCRIPT), "..", "..", "..", "benchmark", "documents", "harvest-briefing.pptx")
+
+    def heavy(setup, *args):
+        code = (f"import runpy, sys; d = runpy.run_path(sys.argv.pop(1)); {setup}d['main'](); "
+                "print([n for n in ('pandas', 'onnxruntime') if sys.modules.get(n)])")
+        r = subprocess.run([python, "-I", "-c", code, SCRIPT, *args], capture_output=True)
+        return r.stdout.decode().split("\n")[-2].strip() if r.returncode == 0 else r.stderr
+
+    for args in (("--child", paged, out), ("--child-pages", paged, "0"), ("--child", word, out),
+                 *([("--child", slides, out)] if os.path.isfile(slides) else [])):  # installed copies have no benchmark/
+        got = heavy("", *args)
+        check(f"no pandas or onnxruntime: {args[0]} {os.path.basename(args[1])}", got == "[]", got)
+    got = heavy("d['NEEDS'].update({'.docx': (), '': ('mammoth',)}); ", "--child", word, out)  # mammoth is skipped
+    with open(out, encoding="utf-8") as f:
+        check("a needed package left out: converted with the ordinary import", "pandas" in str(got) and "two" in f.read(), got)
+
 doc2md.TIMEOUT = 0.01
 try:
     doc2md.child("--child", "x.pdf", "x.md")
