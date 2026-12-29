@@ -165,7 +165,9 @@ re-scoring every saved output:
   skill's scripts and started the reader sub-agents with the skill's prompt, one part per document.
 - Translation quality (Khmer to English) was not scored. The cache's reuse by later agents was not measured.
 - The first batch of the restricted AI-alone runs started 6 agents at once instead of 4, which may affect its times.
-- Times come from one laptop. 50 sub-agent runs in all; none failed.
+- Times come from one laptop. 50 sub-agent runs in all; none failed. 48 of them are in `outputs/runs.json`: 14 each for
+  `B`, `B2` and `D`, and 6 for `C`, whose other 8 runs needed no AI. The last 2 are the whole-skill checks described
+  under the cost table; their files are not published.
 - Docling, Marker, MinerU and other converters were not run, so nothing here compares with them. We found no published
   Khmer PDF-to-Markdown benchmark.
 
