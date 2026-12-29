@@ -362,6 +362,19 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     doc2md("--store", single, again)
     check("and stored again by hand", "Third reading." in read(copy_of("single")))
 
+    picture = os.path.join(project, "picture.docx")
+    paragraphs(picture, ["replaced below"])
+    code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import pages\n"
+            "pages.office_text = lambda *a: '<!-- Slide number: 1 -->\\n![Picture 1](Picture1.jpg)'; pages.main()")
+    for command, more in (("plan", ["--pages", "1"]), ("join", [])):
+        if command == "join":
+            answer(state()["parts"][0])
+        r = subprocess.run([sys.executable, "-c", code, os.path.dirname(SCRIPT), command, picture, *more, "--out", out],
+                           capture_output=True, env=env, cwd=project, timeout=200)
+    log = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+    check("an Office page that is only a picture: numbers not called checked",
+          "numbers missing: none; not compared on page(s) 1" in log, log)
+
     pending = os.path.join(project, "pending.pdf")
     pdf(pending, [""])
     run("plan", pending)
