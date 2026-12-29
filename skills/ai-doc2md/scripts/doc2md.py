@@ -47,7 +47,13 @@ def usable(name):
         return False
 
 
-PYTHON = "py -3" if usable("py") else "python3" if usable("python3") else "python"
+def this_python():
+    """A bare name runs the first match on PATH, which may be a stub. Unquoted runs in PowerShell too."""
+    path = sys.executable.replace("\\", "/")
+    return path if re.fullmatch(r"[\w.:/+-]+", path) else f'"{path}"'
+
+
+PYTHON = "py -3" if usable("py") else "python3" if usable("python3") else "python" if usable("python") else this_python()
 COMMAND = f'{PYTHON} "{SELF}"'
 PINNED = "0.1.10"
 OLDEST = (0, 1, 4)  # the first with the pdfminer.six security fix

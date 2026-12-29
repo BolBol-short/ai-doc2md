@@ -416,13 +416,34 @@ with tempfile.TemporaryDirectory(prefix="doc2md-setup-", ignore_cleanup_errors=T
 with tempfile.TemporaryDirectory(prefix="doc2md-stub-", ignore_cleanup_errors=True) as tmp:
     stubs = os.path.join(tmp, "WindowsApps")
     os.mkdir(stubs)
-    for name in ("python3", "python3.bat"):
-        with open(os.path.join(stubs, name), "w", newline="\n") as f:
-            f.write("@exit /b 49\n" if name.endswith(".bat") else "#!/bin/sh\nexit 49\n")
-        os.chmod(os.path.join(stubs, name), 0o755)
-    r = subprocess.run([sys.executable, "-c", "import runpy, sys; print(runpy.run_path(sys.argv[1])['PYTHON'])", SCRIPT],
-                       capture_output=True, env=dict(os.environ, PATH=stubs), cwd=tmp)
-    check("stub python3 is not put into commands", r.stdout.strip() == b"python", r.stdout + r.stderr)
+
+    def fake(folder, name, text):
+        os.makedirs(os.path.join(tmp, folder), exist_ok=True)
+        with open(os.path.join(tmp, folder, name), "w", newline="\n") as f:
+            f.write(text)
+        os.chmod(os.path.join(tmp, folder, name), 0o755)
+        return os.path.join(tmp, folder)
+
+    for name in ("python3", "python"):
+        fake("WindowsApps", name, "#!/bin/sh\nexit 49\n")
+        fake("WindowsApps", name + ".bat", "@exit /b 49\n")
+
+    def python_for(path, setup=""):
+        code = f"import runpy, sys; {setup}print(runpy.run_path(sys.argv[1])['PYTHON'])"
+        r = subprocess.run([sys.executable, "-X", "utf8", "-c", code, SCRIPT], capture_output=True,
+                           env=dict(os.environ, PATH=path), cwd=tmp)
+        return r.stdout.decode().strip() or r.stderr.decode()
+
+    out = python_for(stubs)
+    check("stub python3 is not put into commands", out.strip('"') == sys.executable.replace("\\", "/"), out)
+    out = python_for(stubs, "sys.executable = 'C:\\\\a b\\\\python.exe'; ")
+    check("interpreter path with a space is quoted", out == '"C:/a b/python.exe"', out)
+    out = python_for(stubs, "sys.executable = '/usr/bin/python3.13'; ")
+    check("plain interpreter path is not quoted", out == "/usr/bin/python3.13", out)
+    real = fake("real py", "python", "#!/bin/sh\necho later-python\n")
+    fake("real py", "python.bat", "@echo later-python\n")
+    out = python_for(real)
+    check("a python that runs stays a bare name", out == "python", out)
 
     git = shutil.which("git")
     if os.name != "nt":
@@ -448,6 +469,17 @@ with tempfile.TemporaryDirectory(prefix="doc2md-stub-", ignore_cleanup_errors=Tr
                 asks = False
             check(f"{label}: agent told to ask first, as JSON", pre.returncode == 0 and asks, pre.stdout + pre.stderr)
             check(f"{label}: PostToolBatch silent", post.returncode == 0 and not post.stdout, post.stdout + post.stderr)
+        third = fake("third", "python3", "#!/bin/sh\necho third-python3\n")
+        store = fake(os.path.join("store", "WindowsApps"), "python", '#!/bin/sh\n[ "$1" = -V ] || echo store-python\n')
+        os.makedirs(os.path.join(tmp, "dirs", "python"))
+        for label, folders, marker in (("a later python is found behind a stub", [stubs, "", real], b"later-python"),
+                                       ("python3 anywhere comes before python", [real, third], b"third-python3"),
+                                       ("a Store Python that runs is used", [store, real], b"store-python"),
+                                       ("a folder named python is not taken", [os.path.join(tmp, "dirs"), real], b"later-python")):
+            for event in ("PreToolUse", "PostToolBatch"):
+                r = subprocess.run([sh, "-c", hooks[event][0]["hooks"][0]["command"]], input=b"{}", capture_output=True,
+                                   env=dict(os.environ, PATH=os.pathsep.join(folders)), cwd=tmp)
+                check(f"{label}: {event}", r.returncode == 0 and r.stdout.strip() == marker, r.stdout + r.stderr)
 
 print("FAILED:", failed) if failed else print("all passed")
 sys.exit(bool(failed))
