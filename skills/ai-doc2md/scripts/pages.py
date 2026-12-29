@@ -280,6 +280,9 @@ def plan(args):
     out_dir = os.path.abspath(args.out)
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(d.CACHE, exist_ok=True)
+    # for --forget; written before any working file, so an interrupted plan can be cleaned up too
+    with open(os.path.join(d.CACHE, name + ".plan.txt"), "a", encoding="utf-8", errors="replace") as f:
+        f.write(f"source: {full}\n{out_dir}\n")
     pdf = real if ext == ".pdf" else None
     reference = None
     if args.level == "full" and ext in (".docx", ".pptx"):
@@ -354,8 +357,6 @@ def plan(args):
         if os.path.exists(target):
             os.remove(target)  # never join a part left from an earlier run
         state["parts"].append({"pages": pages, "input": source, "output": target})
-    with open(os.path.join(d.CACHE, name + ".plan.txt"), "a", encoding="utf-8") as f:
-        f.write(out_dir + "\n")  # for --forget
     with open(os.path.join(out_dir, name + ".plan.json"), "w", encoding="utf-8") as f:
         json.dump(state, f)
     if not parts:

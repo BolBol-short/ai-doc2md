@@ -524,19 +524,19 @@ def forget(path):
     try:
         keys.add(digest(resolve(path, os.getcwd())[1]))
     except Skip:
-        pass  # gone or cloud-only: the header still names it
+        pass  # gone or cloud-only: a header or a plan record still names it
     wanted = "source: " + os.path.normcase(full)
     for name in os.listdir(CACHE) if os.path.isdir(CACHE) else []:
-        if name.endswith(".md") and OWN.search(name):  # the folder may hold the user's own .md files
+        if name.endswith((".md", ".plan.txt")) and OWN.search(name):  # the folder may hold the user's own .md files
             with open(os.path.join(CACHE, name), encoding="utf-8") as f:
                 header = f.read().split("\n---\n", 1)[0]
             if any(os.path.normcase(line) == wanted for line in header.splitlines()):
-                keys.add(name[-19:-3])
+                keys.add(name.removesuffix(".md").removesuffix(".plan.txt")[-16:])
     gone = [n for n in (os.listdir(CACHE) if keys else []) if OWN.search(n) and any(f"-{k}." in n for k in keys)]
     working = 0
     for record in (n for n in gone if n.endswith(".plan.txt")):  # the --out folders `pages plan` used
         with open(os.path.join(CACHE, record), encoding="utf-8") as f:
-            folders = set(f.read().splitlines())
+            folders = {line for line in f.read().splitlines() if not line.startswith("source: ")}
         ours = re.compile(f"-{record[-25:-9]}" + r"\.(plan\.json|export\.pdf(\.pid)?|out\d+\.md)$")
         for folder in filter(os.path.isdir, folders):
             for name in filter(ours.search, os.listdir(folder)):

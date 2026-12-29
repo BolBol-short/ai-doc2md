@@ -289,5 +289,26 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     doc2md("--forget", pending)
     check("--forget removes the plan and parts in --out", not glob.glob(os.path.join(out, "pending-*")), os.listdir(out))
 
+    def working(stem):
+        return sorted(glob.glob(os.path.join(out, stem + "-*")) + glob.glob(os.path.join(cache, stem + "-*")))
+
+    gone, kept, older = (os.path.join(project, n + ".pdf") for n in ("goné", "kept", "older"))
+    for i, path in enumerate((gone, kept, older)):
+        pdf(path, ["", f"Source number {i}, with enough words on the page to count."])
+        run("plan", path)
+        stem = os.path.basename(path)[:-4]
+        answer(json.loads(read(glob.glob(os.path.join(out, stem + "-*.plan.json"))[0]))["parts"][0])
+    others = working("kept")
+    os.remove(gone)
+    doc2md("--forget", gone)
+    check("--forget after the source is gone removes the plan's files", not working("goné"), working("goné"))
+    check("another document's files in the same --out folder stay", others and working("kept") == others, working("kept"))
+    record = glob.glob(os.path.join(cache, "older-*.plan.txt"))[0]
+    folders = [line for line in read(record).splitlines() if not line.startswith("source: ")]
+    with open(record, "w", encoding="utf-8") as f:  # as the previous version wrote it
+        f.write("".join(line + "\n" for line in folders))
+    doc2md("--forget", older)
+    check("a plan record without a source line still works", not working("older"), working("older"))
+
 print("FAILED:", failed) if failed else print("all passed")
 sys.exit(bool(failed))
