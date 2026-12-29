@@ -91,6 +91,9 @@ MIN_GARBLED = 5  # fewer are usually bullets or ornaments
 FIELDS = "Form fields and notes stored in the PDF, not in the page text:"
 NOTE_SUP = re.compile(r"<sup>(\[\[\d+\]\]\(#(?:foot|end)note-\d+\))</sup>")
 MAX_UNPACKED = 256 * 1024 * 1024  # bytes of an Office file once unzipped
+# mammoth drops these .docx elements with their text (fields, wrappers) or joins the digits on both sides of them
+WORD_REPAIRS = [(re.compile(rb"</?w:(?:fldSimple|customXml|dir|bdo)(?=[\s/>])(?:[^>\"']|\"[^\"]*\"|'[^']*')*>"), b""),
+                (re.compile(rb"<w:cr\s*/>"), b"<w:br/>"), (re.compile(rb"<w:ptab\b[^>]*/>"), b"<w:tab/>")]
 
 
 class Skip(Exception):
@@ -779,7 +782,8 @@ def child_convert(source, out):
         plain = "".join(f"\n\nPage {n} again as plain text, because its numbers are damaged above:\n\n{texts[n - 1]}"
                         for n in info["damaged"])
     else:
-        text = markdown(source, ext)
+        with tempfile.TemporaryDirectory() as tmp:
+            text = markdown(repaired(source, tmp) if ext == ".docx" else source, ext)
     text = with_fields(text, sum(fields.values(), [])) + plain
     with open(out, "w", encoding="utf-8", errors="replace", newline="\n") as f:
         f.write(text)
@@ -870,6 +874,31 @@ def check_unpacked(source):
     with zipfile.ZipFile(source) as z:
         if sum(member.file_size for member in z.infolist()) > MAX_UNPACKED:
             sys.exit(f"the file unpacks to over {MAX_UNPACKED >> 20} MB")
+
+
+def repaired(source, folder):
+    """The .docx, or a copy in folder that mammoth reads completely."""
+    import zipfile
+    parts = ("word/document.xml", "word/footnotes.xml", "word/endnotes.xml")
+    try:
+        check_unpacked(source)
+        with zipfile.ZipFile(source) as z:
+            changed = {}
+            for name in set(parts) & set(z.namelist()):
+                old = new = z.read(name)
+                for pattern, replacement in WORD_REPAIRS:
+                    new = pattern.sub(replacement, new)
+                if new != old:
+                    changed[name] = new
+            if not changed:
+                return source
+            out = os.path.join(folder, "repaired.docx")
+            with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as copy:
+                for name in z.namelist():
+                    copy.writestr(name, changed[name] if name in changed else z.read(name))
+    except zipfile.BadZipFile:  # markitdown says what is wrong, or reads names that differ only in case
+        return source
+    return out
 
 
 def xlsx_sheets(source):

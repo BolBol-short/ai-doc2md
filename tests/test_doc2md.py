@@ -417,6 +417,47 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
           got.startswith("Area 10<sup>6</sup> m2, H<sub>2</sub>O[[1]](#footnote-1) 5<sup>7")
           and got.count("<sup>") == got.count("</sup>") == 2, got)
 
+    def para(*xml):
+        return "<w:p>" + "".join(xml) + "</w:p>"
+
+    def inside(tag, xml, attrs=""):
+        return f"<w:{tag}{attrs}>{xml}</w:{tag}>"
+
+    boxed = ('<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps"/>'
+             '<mc:Fallback><w:pict><v:textbox xmlns:v="urn:schemas-microsoft-com:vml"><w:txbxContent>' + para(wr("boxed 66"))
+             + "</w:txbxContent></v:textbox></w:pict></mc:Fallback></mc:AlternateContent></w:r>")
+    cell = inside("sdt", inside("sdtContent", inside("tc", para(wr("cell 44")))))
+    wrapped = os.path.join(project, "wrapped.docx")
+    docx(wrapped, body=para(wr("Total due: "), inside("fldSimple", wr("8450"), ' w:instr=" IF a > 1 "'))
+         + para(wr("In "), inside("customXml", wr("22")), inside("dir", wr(" 77"), ' w:val="rtl"'),
+                inside("bdo", wr(" 88"), ' w:val="rtl"'), inside("smartTag", wr(" 11")), inside("ins", wr(" 55")),
+                inside("sdt", inside("sdtContent", wr(" 33"))))
+         + para('<w:r><w:t>12</w:t><w:cr/><w:t>34</w:t><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="none"/>'
+                '<w:t>56</w:t><w:noBreakHyphen/><w:t>78</w:t><w:sym w:font="Symbol" w:char="F02D"/><w:t>9</w:t></w:r>')
+         + para(boxed) + inside("tbl", inside("sdt", inside("sdtContent", inside("tr", cell))))
+         + para(wr("Noted"), '<w:r><w:footnoteReference w:id="1"/></w:r>'),
+         parts={"footnotes": '<w:footnote w:id="1">' + para(wr("Rate "), inside("fldSimple", wr("7.5"), ' w:instr="x"'))
+                + "</w:footnote>"})
+    with open(wrapped, "rb") as f:
+        before = f.read()
+    got = body(wrapped)
+    for name, text in (("field result", "Total due: 8450"), ("wrapped runs", "In 22 77 88 11 55 33"),
+                       ("carriage return and position tab keep numbers apart", "12\n34 56"),
+                       ("no-break hyphen and symbol", "56\u201178\u22129"), ("text box", "boxed 66"),
+                       ("content control around rows and cells", "| cell 44 |"), ("field in a footnote", "Rate 7.5")):
+        check("docx: " + name, text in got, got)
+    with open(wrapped, "rb") as f:
+        check("docx: the source file is left as it is", f.read() == before)
+    cased = os.path.join(project, "cased.docx")  # some programs name a part differently in its two places
+    docx(cased, "Still read")
+    with zipfile.ZipFile(cased) as z:
+        at = z.getinfo("word/document.xml").header_offset + 30  # the name in the part's own header
+    with open(cased, "r+b") as f:
+        f.seek(at)
+        f.write(b"word/Document.xml")
+    got = body(cased)
+    check("docx: part names that differ in case", "Still read" in got, got)
+
     secret = os.path.join(project, "secret", "plan.docx")
     os.makedirs(os.path.dirname(secret))
     docx(secret, "Do not convert")
