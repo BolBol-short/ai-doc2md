@@ -4,8 +4,10 @@ import contextlib
 import ctypes
 import glob
 import io
+import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -711,6 +713,77 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     check("PDF over 100 pages stored without splitting", "page 101 with" in body and "Read by Claude" in body
           and body.count(": extracted -->") == 100, err)
     run("--forget", longpdf)
+
+    def read(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def age(path, number=""):
+        """Make a copy look like an earlier version's: its converter number, and text that is not the file's."""
+        text = re.sub(r"(?m)^(converted: .{16}).*$", lambda m: m[1] + number, read(path), count=1)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text + "STALE\n")
+
+    def current(path):
+        return bool(re.search(r"(?m)^converted: .{16} \(converter \d+\)$", read(path))) and "STALE" not in read(path)
+
+    aged = os.path.join(project, "aged.docx")
+    docx(aged, "Total 8450")
+    moved = os.path.join(project, "aged elsewhere.docx")
+    shutil.copy(aged, moved)
+    md = run(aged)[1].strip()
+    run(moved)
+    check("a new copy names its converter", current(md), read(md))
+    for label, number in (("no number", ""), ("a lower number", " (converter 0)")):
+        age(md, number)
+        rc, out, err = run(aged)
+        head = read(md).split("\n---\n")[0]
+        check(f"copy with {label}: converted again under the same name", out.strip() == md and current(md)
+              and aged in head and moved in head, out + err + read(md))
+    age(md, " (converter 999)")
+    run(aged)
+    check("copy from a newer converter is left alone", "STALE" in read(md))
+    age(md)
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda _: run(aged), range(4)))
+    check("four readers of an old copy at once: one new copy", current(md) and {r[1].strip() for r in results} == {md}, results)
+
+    def plan(path):
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(SCRIPT), "pages.py"), "plan", path, "--out",
+                            os.path.join(project, "work")], capture_output=True, env=env, cwd=project, timeout=200)
+        return r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+
+    log = plan(aged)
+    check("a level: copy without an AI reading", "\nlevel: text" in read(md) and current(md), log + read(md))
+    age(md)
+    log = plan(aged)
+    check("an old level: copy is not 'already in the cache'", "already in the cache" not in log
+          and "\nlevel: text" in read(md) and current(md), log + read(md))
+    age(md)
+    run(aged)
+    check("an old level: copy is converted again", current(md) and "\nlevel:" not in read(md), read(md))
+    age(md)
+    part = os.path.join(tmp, "aged-part.md")
+    with open(part, "w", encoding="utf-8") as f:
+        f.write("=== page 2 ===\nRead by a model.")
+    rc, out, err = run("--store", aged, part)
+    check("a store onto an old copy starts from a new conversion", rc == 0 and current(md) and "ai-reading:" in read(md),
+          out + err + read(md))
+    age(md)
+    before = read(md)
+    run(aged)
+    check("an old copy with an AI reading is never touched", read(md) == before, read(md))
+
+    bad = os.path.join(project, "unreadable.xlsx")
+    with open(bad, "wb") as f:
+        f.write(b"not a workbook")
+    md = os.path.join(cache, f"unreadable-{hashlib.sha256(b'.xlsxnot a workbook').hexdigest()[:16]}.md")
+    with open(md, "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"source: {bad}\nconverted: 2026-01-01 00:00\n---\n\nwhat an earlier version read\n")
+    before = read(md)
+    rc, out, err = run(bad)
+    check("converting again fails: the usual message, the old copy stays", rc != 0 and "conversion failed" in err
+          and read(md) == before and not glob.glob(os.path.join(cache, "*.tmp")), out + err)
 
     both = os.path.join(project, "both.pdf")
     pdfn(both, ["", "", "", ""])

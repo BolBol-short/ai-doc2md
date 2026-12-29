@@ -121,7 +121,7 @@ Each sub-agent also costs its own system prompt, so one page costs much more tha
 
 ## Where copies are stored
 
-`~/.ai-doc2md/cache/` in your home folder, one `.md` per document content. Set `AI_DOC2MD_CACHE` to move it. Copies unused for 30 days are deleted. Reading a copy does not count as use: only running one of the scripts on the document does. The clean-up and `--forget` delete only files named the way the script names them (a 16-digit code before the extension, or `ai-doc2md-*.tmp`); other files in that folder are left alone.
+`~/.ai-doc2md/cache/` in your home folder, one `.md` per document content. Set `AI_DOC2MD_CACHE` to move it. Copies made by an older version of ai-doc2md are converted again the next time a script runs on their document, except those with an AI reading. Copies unused for 30 days are deleted. Reading a copy does not count as use: only running one of the scripts on the document does. The clean-up and `--forget` delete only files named the way the script names them (a 16-digit code before the extension, or `ai-doc2md-*.tmp`); other files in that folder are left alone.
 
 **Every agent running as you can read this cache**, including agents working in other projects. With the permission rule above they do so without asking. Use `--forget` for documents that should not stay. A copy made before you added a `Read` rule for its file stays readable until you `--forget` it.
 

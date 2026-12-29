@@ -71,6 +71,7 @@ OFFICE = {".docx": "Docx", ".pptx": "Pptx", ".xlsx": "Xlsx", ".xls": "Xls"}
 EXTS = {".pdf": "Pdf", **OFFICE}
 TIMEOUT = 90  # seconds, below the hook's 120
 DAYS = 30
+CONVERTER = 1  # raise it when the converted text changes: copies without an AI reading are then converted again
 CLOUD = 0x1000 | 0x40000 | 0x400000  # offline / recall-on-open / recall-on-data-access
 MIN_CHARS_PER_PAGE = 25
 SCAN_TEXT = 200  # a page-sized image with less text than this is a scan with a stamp or page number
@@ -379,8 +380,14 @@ def todo_line(source, pages=(), office=False):
             "the page images are read and the result saved for every agent.\n")
 
 
+def outdated(header):
+    """A copy of nothing but text that an earlier version extracted: it may be wrong, so it is converted again."""
+    made = re.search(r"^converted: .*\(converter (\d+)\)$", header, re.M)
+    return not re.search("^ai-reading:", header, re.M) and (not made or int(made[1]) < CONVERTER)
+
+
 def convert(real, source):
-    """(path of the cached .md, its header). Converts only when this content is new."""
+    """(path of the cached .md, its header). Converts only when this content is new or its copy is outdated."""
     os.makedirs(CACHE, exist_ok=True)
     before = version_of(real)
     purge(digest(real))
@@ -390,14 +397,18 @@ def convert(real, source):
         found = [f for f in os.listdir(CACHE) if f.endswith(f"-{key}.md")]
         path = os.path.join(CACHE, found[0] if found else name + ".md")
         line = f"source: {source}\n"
+        others = ""  # the other places named by a copy that is replaced
         if found:
             with open(path, encoding="utf-8") as f:
                 text = f.read()
             header = text.split("\n---\n", 1)[0] + "\n"
-            if line.lower() not in header.lower():  # same content, another location
-                atomic_write(path, line + text)
-            os.utime(path)
-            return path, header
+            if not outdated(header):
+                if line.lower() not in header.lower():  # same content, another location
+                    atomic_write(path, line + text)
+                os.utime(path)
+                return path, header
+            others = "".join(old + "\n" for old in header.splitlines()
+                             if old.startswith("source: ") and old.lower() != line.strip().lower())
         fd, body_path = tempfile.mkstemp(prefix="ai-doc2md-", dir=CACHE, suffix=".tmp")
         os.close(fd)
         try:
@@ -407,7 +418,7 @@ def convert(real, source):
         finally:
             os.remove(body_path)
         unchanged(real, before)
-        header = line + f"converted: {time.strftime('%Y-%m-%d %H:%M')}\n"
+        header = line + others + f"converted: {time.strftime('%Y-%m-%d %H:%M')} (converter {CONVERTER})\n"
         if real.lower().endswith(".pdf"):
             header += (f'original: {COMMAND} --render {quoted(source)} 1-3 makes PNGs of pages to look at '
                        "(10 at most a call); pictures and charts are not in the extracted text\n")

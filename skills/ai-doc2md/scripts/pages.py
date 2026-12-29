@@ -154,6 +154,8 @@ def cached_copy(name):
     os.utime(path)  # in use: another conversion's clean-up must not delete it before the join
     with open(path, encoding="utf-8") as f:
         header, _, body = f.read().partition("\n---\n")
+    if d.outdated(header):  # to every command here it is not there yet: converting replaces it
+        return path, "", ""
     return path, header + "\n", body
 
 

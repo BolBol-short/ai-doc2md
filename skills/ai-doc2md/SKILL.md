@@ -26,7 +26,7 @@ Cache: `~/.ai-doc2md/cache/` in the user's home folder (`AI_DOC2MD_CACHE` moves 
 
 ## First: is it already done?
 
-Search the `*.md` files of the cache folder for `^source: .*name\.pdf` (finds the copy) or for the words you want. An `ai-reading:` header line means a model already read or translated pages: use them. A copy shows the file as it was at `converted:`; running a script again reconverts only changed content.
+Search the `*.md` files of the cache folder for `^source: .*name\.pdf` (finds the copy) or for the words you want. An `ai-reading:` header line means a model already read or translated pages: use them. A copy shows the file as it was at `converted:`; running a script again reconverts only changed content, and copies an older version made that have no `ai-reading:`.
 
 ## Which level
 
