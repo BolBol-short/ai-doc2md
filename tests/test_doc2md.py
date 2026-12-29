@@ -182,6 +182,30 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
           and copies() and not any("A reading of" in open(c, encoding="utf-8").read() for c in copies()), out + err)
     run("--forget", saved)
 
+    # --forget with read-only files, and with one that cannot be deleted at all
+    locked_pdf = os.path.join(project, "readonly.pdf")
+    pdf(locked_pdf, "A page with more than enough words on it to count as real text here.")
+    copy = run(locked_pdf)[1].strip()
+    name, work = os.path.basename(copy)[:-3], os.path.join(tmp, "work")
+    os.makedirs(work)
+    with open(os.path.join(cache, name + ".plan.txt"), "w", encoding="utf-8") as f:  # as `pages plan` leaves it
+        f.write(f"source: {locked_pdf}\n{work}\n")
+    parts = [os.path.join(work, f"{name}.{end}") for end in ("plan.json", "out01.md", "out02.md")]
+    for path in parts:
+        with open(path, "w") as f:
+            f.write("document text")
+    for path in (copy, parts[0]):
+        os.chmod(path, 0o444)
+    with open(parts[1]) if os.name == "nt" else contextlib.nullcontext():  # Windows cannot delete an open file
+        rc, out, err = run("--forget", locked_pdf)
+        left = [p for p in [copy, *parts] if os.path.exists(p)]
+    if os.name == "nt":
+        check("--forget: one file that stays does not stop the rest, and is named",
+              rc == 1 and left == [parts[1]] and parts[1] in err and "Traceback" not in err, out + err + str(left))
+        os.remove(parts[1])
+    else:
+        check("--forget deletes read-only files", rc == 0 and not left, out + err + str(left))
+
     scan = os.path.join(project, "scan.pdf")
     pdf(scan, "x")
     for attempt in ("first", "cached"):

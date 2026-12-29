@@ -566,6 +566,21 @@ def store(real, source, pages, info=None, extra=(), images=None, fresh=False, or
     return md
 
 
+def remove(path):
+    """Delete a file, also a read-only one. False if it is still there."""
+    try:
+        try:
+            os.remove(path)
+        except PermissionError:
+            os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+            os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return True
+
+
 def forget(path):
     full = os.path.abspath(path)
     keys = set()
@@ -574,29 +589,38 @@ def forget(path):
     except Skip:
         pass  # gone or cloud-only: a header or a plan record still names it
     wanted = "source: " + os.path.normcase(full)
+    left = []  # one file that resists must not keep the others
     for name in os.listdir(CACHE) if os.path.isdir(CACHE) else []:
         if name.endswith((".md", ".plan.txt")) and OWN.search(name):  # the folder may hold the user's own .md files
-            with open(os.path.join(CACHE, name), encoding="utf-8") as f:
-                header = f.read().split("\n---\n", 1)[0]
+            try:
+                with open(os.path.join(CACHE, name), encoding="utf-8") as f:
+                    header = f.read().split("\n---\n", 1)[0]
+            except OSError:
+                left.append(os.path.join(CACHE, name))
+                continue
             if any(os.path.normcase(line) == wanted for line in header.splitlines()):
                 keys.add(name.removesuffix(".md").removesuffix(".plan.txt")[-16:])
     gone = [n for n in (os.listdir(CACHE) if keys else []) if OWN.search(n) and any(f"-{k}." in n for k in keys)]
-    working = 0
+    working = []
     for record in (n for n in gone if n.endswith(".plan.txt")):  # the --out folders `pages plan` used
-        with open(os.path.join(CACHE, record), encoding="utf-8") as f:
-            folders = {line for line in f.read().splitlines() if not line.startswith("source: ")}
         ours = re.compile(f"-{record[-25:-9]}" + r"\.(plan\.json|export\.pdf(\.pid)?|office-\d+\.md|out\d+\.md)$")
-        for folder in filter(os.path.isdir, folders):
-            for name in filter(ours.search, os.listdir(folder)):
-                os.remove(os.path.join(folder, name))
-                working += 1
-    for name in gone:
         try:
-            os.remove(os.path.join(CACHE, name))
-        except PermissionError:
-            if not name.endswith(".lock"):  # an empty lock file another process holds may stay
-                raise
-    return working + sum(not name.endswith(".lock") for name in gone)
+            with open(os.path.join(CACHE, record), encoding="utf-8") as f:
+                folders = {line for line in f.read().splitlines() if not line.startswith("source: ")}
+            for folder in filter(os.path.isdir, folders):
+                working += [os.path.join(folder, n) for n in filter(ours.search, os.listdir(folder))]
+        except OSError:
+            left.append(os.path.join(CACHE, record))
+    deleted = 0
+    for file in [os.path.join(CACHE, n) for n in gone] + working:  # the cache first: every agent can read it
+        lock = file.endswith(".lock")  # an empty lock file another process holds may stay
+        if remove(file):
+            deleted += not lock
+        elif not lock:
+            left.append(file)
+    if left:
+        raise Skip(f"deleted {deleted} file(s), but could not read or delete these; do it yourself: {', '.join(left)}")
+    return deleted
 
 
 # ---------------------------------------------------------------- hooks
@@ -796,7 +820,10 @@ def main():
     if args == ["--setup"]:
         return setup()
     if args[0] == "--forget" and len(args) == 2:
-        print(f"deleted {forget(args[1])} cached file(s)")
+        try:
+            print(f"deleted {forget(args[1])} cached file(s)")
+        except Skip as e:
+            sys.exit(f"doc2md: {e}")
         return
     render = args[0] == "--render" and len(args) in (3, 4)
     save = args[0] == "--store" and len(args) in (3, 4)
