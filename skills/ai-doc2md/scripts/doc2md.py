@@ -85,6 +85,7 @@ BROKEN_KHMER = re.compile("(?<![\u1780-\u17d3\u17dd])[\u17b6-\u17d3]|\u17d2(?![\
 
 GARBLED = re.compile("\\(cid:\\d+\\)|\ufffd")  # what extraction leaves for a glyph it cannot decode
 MIN_GARBLED = 5  # fewer are usually bullets or ornaments
+FIELDS = "Form fields and notes stored in the PDF, not in the page text:"
 
 
 class Skip(Exception):
@@ -401,7 +402,7 @@ def convert(real, source):
         if real.lower().endswith(".pdf"):
             header += (f'original: {COMMAND} --render {quoted(source)} 1-3 makes PNGs of pages to look at '
                        "(10 at most a call)\n")
-            if len("".join(body.split())) < MIN_CHARS_PER_PAGE * info["pages"]:
+            if len("".join(body.partition(FIELDS)[0].split())) < MIN_CHARS_PER_PAGE * info["pages"]:
                 header += "status: next to no text (scan or image-only); look at the pages\n"
             elif info["empty"]:
                 header += f"warning: no text on page(s) {', '.join(map(str, info['empty'][:30]))} (images or scans)\n"
@@ -708,17 +709,63 @@ def hook():
 
 
 # ---------------------------------------------------------------- runs inside the markitdown environment
+def field_lines(doc):
+    """{page: lines} for its form fields and notes, which no page text holds. Call before a page of doc is opened."""
+    import pypdfium2.raw as raw
+    doc.init_forms()
+    form, found = doc.formenv, {}
+
+    def read(get, *args):  # a UTF-16 string, asked for its size in bytes first
+        size = get(*args, None, 0)
+        buffer = (raw.FPDF_WCHAR * (size // 2))()
+        get(*args, buffer, size)
+        return " ".join(bytes(buffer).decode("utf-16-le", "replace").rstrip("\0").split())
+
+    for number, page in enumerate(doc, 1):
+        for index in range(raw.FPDFPage_GetAnnotCount(page)):
+            annot = raw.FPDFPage_GetAnnot(page, index)
+            kind, label, value = raw.FPDFAnnot_GetSubtype(annot), "note", ""
+            if raw.FPDFAnnot_GetFlags(annot) & (raw.FPDF_ANNOT_FLAG_HIDDEN | raw.FPDF_ANNOT_FLAG_NOVIEW):
+                pass
+            elif kind in (raw.FPDF_ANNOT_FREETEXT, raw.FPDF_ANNOT_STAMP):
+                value = read(raw.FPDFAnnot_GetStringValue, annot, b"Contents")
+            elif kind == raw.FPDF_ANNOT_WIDGET and form:
+                field = raw.FPDFAnnot_GetFormFieldType(form, annot)
+                label = (read(raw.FPDFAnnot_GetFormFieldAlternateName, form, annot)
+                         or read(raw.FPDFAnnot_GetFormFieldName, form, annot))
+                if field in (raw.FPDF_FORMFIELD_CHECKBOX, raw.FPDF_FORMFIELD_RADIOBUTTON):
+                    if field == raw.FPDF_FORMFIELD_RADIOBUTTON:  # the buttons of a group share one name
+                        label += f" ({read(raw.FPDFAnnot_GetFormFieldExportValue, form, annot)})"
+                    value = "ticked" if raw.FPDFAnnot_IsChecked(form, annot) else "not ticked"
+                elif field in (raw.FPDF_FORMFIELD_COMBOBOX, raw.FPDF_FORMFIELD_LISTBOX):
+                    value = ", ".join(read(raw.FPDFAnnot_GetOptionLabel, form, annot, n)
+                                      for n in range(raw.FPDFAnnot_GetOptionCount(form, annot))
+                                      if raw.FPDFAnnot_IsOptionSelected(form, annot, n))
+                    value = value or read(raw.FPDFAnnot_GetFormFieldValue, form, annot)  # typed into a combo box
+                elif field == raw.FPDF_FORMFIELD_TEXTFIELD and not raw.FPDFAnnot_GetFormFieldFlags(form, annot) & 1 << 13:
+                    value = read(raw.FPDFAnnot_GetFormFieldValue, form, annot)  # 1 << 13: a password field
+            raw.FPDFPage_CloseAnnot(annot)
+            if value:
+                found.setdefault(number, []).append(f"- page {number}, {label}: {value}")
+    return found
+
+
+def with_fields(text, lines):
+    return f"{text}\n\n{FIELDS}\n\n" + "\n".join(lines) if lines else text
+
+
 def child_convert(source, out):
     ext = os.path.splitext(source)[1].lower()
     with open(source, "rb") as f:
         if ext in (".docx", ".pptx", ".xlsx") and f.read(4) == b"\xd0\xcf\x11\xe0":
             sys.exit("password-protected (encrypted) or old-format Office file")
-    info = {"pages": 0, "empty": []}
+    info, fields = {"pages": 0, "empty": []}, {}
     if ext == ".pdf":
         import pypdfium2
         with pypdfium2.PdfDocument(source) as doc:  # fails on encrypted or corrupt files
+            fields = field_lines(doc)
             info = page_info(doc)
-    text = markdown(source, ext)
+    text = with_fields(markdown(source, ext), sum(fields.values(), []))
     with open(out, "w", encoding="utf-8", errors="replace", newline="\n") as f:
         f.write(text)
     print(json.dumps(info))
@@ -755,6 +802,7 @@ def child_pages(source, skip):
     import pypdfium2
     done = {int(n) for n in skip.split(",")}
     with pypdfium2.PdfDocument(source) as doc, tempfile.TemporaryDirectory() as tmp:
+        fields = field_lines(doc)
         info = page_info(doc)
         info["raw"], info["objects"] = {}, {}
         for i in range(len(doc)):
@@ -769,6 +817,8 @@ def child_pages(source, skip):
                     single.import_pages(doc, [i])
                     single.save(one)
                 info["raw"][i + 1] = markdown(one, ".pdf")
+        for n in info["raw"]:
+            info["raw"][n] = with_fields(info["raw"][n], fields.get(n))
     print(json.dumps(info))
 
 
@@ -793,6 +843,7 @@ def child_render(source, prefix, spec, edge=None):
     first, _, last = spec.partition("-")
     made = []
     with pypdfium2.PdfDocument(source) as doc:
+        doc.init_forms()  # else form fields are left out of the pictures
         first, last = int(first), int(last or first)
         for number in range(max(first, 1), min(last, len(doc), first + 9) + 1):  # 10 pages a call
             out = f"{prefix}.p{number}.png"

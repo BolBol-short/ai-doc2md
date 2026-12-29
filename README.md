@@ -130,6 +130,7 @@ Each sub-agent also costs its own system prompt, so one page costs much more tha
 - Text extracted from a Khmer PDF is often wrong. Those pages are read from images, and a model's reading is not exact either: names of people and places read from an image may be off by a letter.
 - A scan has no extracted text, so its numbers cannot be checked by script.
 - Values read from a chart are approximate and marked `~`.
+- Values of PDF form fields and notes are listed after the text under the field's name, not beside their printed labels. XFA-only forms are not read.
 - Excel files give the last saved formula results. Word headers, footers and comments are left out.
 - Word and PowerPoint page view needs Office on Windows; without it you get the text only. Files that declare an outside link (other than a hyperlink), embed an altChunk (HTML and the like), or cannot be checked are not opened in Office. Field codes such as `INCLUDEPICTURE` are not checked, so this does not rule out every outside fetch.
 - PDFs over 100 pages use plain text extraction (no Markdown tables) for pages a model does not read.

@@ -70,6 +70,43 @@ def pdfn(path, texts):
         f.write(out)
 
 
+def pdfa(path, pages):
+    """(label, [annotation dictionaries]) a page, with a form; "%AP(text)" gives one a ZapfDingbats appearance."""
+    def stream(data, head=""):
+        return f"<<{head}/Length {len(data)}>>\nstream\n{data}\nendstream"
+
+    def add(obj):
+        objs.append(obj)
+        return f"{len(objs)} 0 R"
+
+    objs = ["", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>", "<</Type/Font/Subtype/Type1/BaseFont/ZapfDingbats>>"]
+    kids, fields = [], []
+    for label, annots in pages:
+        content = add(stream(f"BT /F1 11 Tf 40 750 Td ({label}) Tj ET"))
+        refs = []
+        for annot in annots:
+            if "%AP(" in annot:
+                annot, mark = annot.rstrip(")").split("%AP(")
+                ap = add(stream(f"BT /Z 12 Tf 2 2 Td ({mark}) Tj ET", "/Type/XObject/Subtype/Form/BBox[0 0 14 14]/Resources<</Font<</Z 4 0 R>>>>"))
+                annot += f"/AP<</N<</Yes {ap}>>>>"
+            refs.append(add(f"<</Type/Annot/F 4{annot}>>"))
+            fields += [refs[-1]] if "/Widget" in annot else []
+        kids.append(add("<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>"
+                        f"/Contents {content}/Annots[{' '.join(refs)}]>>"))
+    objs[0] = (f"<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[{' '.join(fields)}]/NeedAppearances true"
+               "/DR<</Font<</Helv 3 0 R>>>>/DA(/Helv 12 Tf 0 g)>>>>")
+    objs[1] = f"<</Type/Pages/Count {len(kids)}/Kids[{' '.join(kids)}]>>"
+    out, offs = "%PDF-1.7\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n" + "".join(f"{o:010} 00000 n \n" for o in offs)
+    out += f"trailer\n<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n"
+    with open(path, "w", newline="") as f:
+        f.write(out)
+
+
 def docx(path, text):
     w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
     rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
@@ -456,6 +493,43 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     body = body_of(results[0][1].strip())[1]
     check("four stores at the same moment keep every page", all(r[0] == 0 for r in results)
           and all(f"Writer {n} was here." in body for n in range(1, 5)), str(results) + body)
+
+    def field(y, name, value, more="", kind="Tx"):
+        return f"/Subtype/Widget/FT/{kind}/T({name})/V{value}/Rect[300 {y} 500 {y + 18}]/DA(/Helv 12 Tf 0 g){more}"
+
+    def filled(amount):
+        path = os.path.join(project, f"form{amount}.pdf")
+        pdfa(path, [("A loan application form with its labels and enough words to count", [
+            field(700, "amount", f"({amount})", "/TU(Loan amount)"), field(680, "b", "(two\\nlines)"),
+            field(660, "c", "(secretpw)", "/Ff 8192"), field(640, "d", "(31337)", "/F 2"), field(620, "empty", "()"),
+            "/Subtype/Widget/FT/Btn/T(agree)/V/Yes/AS/Yes/Rect[300 600 314 614]%AP(4)",
+            "/Subtype/Widget/FT/Btn/T(insured)/V/Off/AS/Off/Rect[300 580 314 594]%AP(4)",
+            "/Subtype/Widget/FT/Btn/Ff 65536/T(send)/Rect[300 560 400 574]",
+            field(540, "term", "(m36)", "/Ff 131072/Opt[[(m36)(36 months)]]", "Ch"),
+            field(480, "fees", "(200)", "/Opt[(100)(200)]", "Ch"),
+            "/Subtype/FreeText/Rect[40 420 400 440]/Contents(CORRECTED to 12000)/DA(/Helv 12 Tf 0 g)"]),
+            ("The second page of the form, with more than enough words to count", [
+                field(700, "f", "<FEFF178017811782>"), "/Subtype/Stamp/Rect[40 500 200 520]/Contents(Paid 555)"])])
+        return path
+
+    form = filled(48250)
+    rc, out, err = run(form)
+    head, body = body_of(out.strip()) if rc == 0 else ("", err)
+    listed = [line for line in body.splitlines() if line.startswith("- page ")]
+    check("form fields and notes listed after the text", listed == [
+        "- page 1, Loan amount: 48250", "- page 1, b: two lines", "- page 1, agree: ticked",
+        "- page 1, insured: not ticked", "- page 1, term: 36 months", "- page 1, fees: 200",
+        "- page 1, note: CORRECTED to 12000", "- page 2, f: \u1780\u1781\u1782", "- page 2, note: Paid 555"]
+          and "not in the page text:" in body and body.index("second page") < body.index("- page 1,"), body)
+    check("password and hidden values left out", "secretpw" not in body and "31337" not in body, body)
+    head, body = body_of(store(form, "=== page 2 ===\nSecond page read by a model.")[1].strip())
+    check("a page taken from the PDF again keeps its own list", "- page 1, Loan amount: 48250" in body
+          and "- page 2," not in body, body)
+    pngs = []
+    for amount in (48250, 11111):
+        with open(run("--render", filled(amount), "1")[1].strip(), "rb") as f:
+            pngs.append(f.read())
+    check("--render draws form values", pngs[0] != pngs[1])
 
     rules(deny=["Read(**/*.pdf)"])
     check("--store respects Read deny rules", store(scan2, "=== page 1 ===\nx")[0] != 0)
