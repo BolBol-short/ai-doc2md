@@ -90,6 +90,12 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     rc, log = run("join", mixed)
     check("missing part: reported, nothing written", rc and "FAILED part 1: page(s) 2" in log
           and not glob.glob(os.path.join(cache, "mixed-*[0-9a-f].md")), log)
+    part = state()["parts"][0]
+    with open(part["output"], "w", encoding="utf-8") as f:
+        f.write("<!-- page 2 -->\nfirst half\n\n<!-- page 2 -->\nsecond half\n")
+    rc, log = run("join", mixed)
+    check("a page written twice fails the part", rc and "FAILED part 1: page(s) 2 more than once" in log
+          and not glob.glob(os.path.join(cache, "mixed-*[0-9a-f].md")), log)
     answer(state()["parts"][0])
     rc, log = run("join", mixed)
     text = read(log.split("DONE ")[1].splitlines()[0])

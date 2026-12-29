@@ -353,6 +353,8 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     head = body_of(md)[0]
     check("Khmer and textless PDF pages listed, English page not", "todo: page(s) 2, 3 are Khmer" in head and "pages.py" in out["additionalContext"], head)
     check("--store refuses no page markers", store(mixed, "English only")[0] != 0)
+    rc, out, err = store(mixed, "=== page 2 ===\nFirst text.\n=== page 2 ===\nSecond text.")
+    check("--store refuses the same page twice", rc == 1 and "=== page 2 ===" in err and "twice" in err, out + err)
     check("--store refuses a page that does not exist", store(mixed, "=== page 9 ===\nnothing")[0] != 0)
     check("--store refuses Khmer without English", store(mixed, f"=== page 2 ===\n{KM}")[0] != 0)
     check("refused stores change nothing", "ai-reading:" not in body_of(md)[0])

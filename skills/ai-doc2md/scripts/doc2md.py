@@ -447,7 +447,10 @@ def read_pages(pdf, text_path):
         parts = ["", "1", new]
     if len(parts) == 1 or parts[0].strip():
         raise Skip("start every page with a line '=== page N ==='")
-    return dict(zip(map(int, parts[1::2]), parts[2::2])), marked
+    numbers = list(map(int, parts[1::2]))
+    if twice := [n for n in numbers if numbers.count(n) > 1]:
+        raise Skip(f"'=== page {twice[0]} ===' is there twice; put all the text of a page under one marker")
+    return dict(zip(numbers, parts[2::2])), marked
 
 
 def store(real, source, pages, info=None, extra=(), images=None, fresh=False, original=None, by="an AI model", partial=False,

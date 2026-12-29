@@ -392,11 +392,15 @@ def join(args):
         state = json.load(f)
     done, failed = {}, []
     for i, part in enumerate(state["parts"], 1):
-        got = {}
+        got, twice = {}, []
         if os.path.isfile(part["output"]):
             with open(part["output"], encoding="utf-8-sig", errors="replace") as f:
                 bits = PART.split(f.read())
-            got = {int(n): text.strip() for n, text in zip(bits[1::2], bits[2::2])}
+            found = list(map(int, bits[1::2]))
+            got = {n: text.strip() for n, text in zip(found, bits[2::2])}
+            twice = [n for n in part["pages"] if found.count(n) > 1]
+        if twice:
+            failed.append(f"FAILED part {i}: page(s) {ranges(twice)} more than once in {slashed(part['output'])}")
         missing = [n for n in part["pages"] if not got.get(n)]
         if missing:
             failed.append(f"FAILED part {i}: page(s) {ranges(missing)} missing from {slashed(part['output'])}")
