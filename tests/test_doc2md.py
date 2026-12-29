@@ -841,6 +841,14 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
             pngs.append(f.read())
     check("--render draws form values", pngs[0] != pngs[1])
 
+    pairs = os.path.join(project, "pairs.pdf")  # one field, two boxes: Yes and No
+    pdfa(pairs, [("Are you married? Tick one of the two boxes, and leave the other empty", [
+        f"/Subtype/Widget/FT/Btn/T(married)/V/No/AS/{state}/Rect[{x} 700 {x + 14} 714]/AP<</N<</{on} 3 0 R/Off 3 0 R>>>>"
+        for x, on, state in ((100, "Yes", "Off"), (200, "No", "No"))])])
+    body = body_of(run(pairs)[1].strip())[1]
+    check("check boxes that share a name say which each one is",
+          "- page 1, married (Yes): not ticked\n- page 1, married (No): ticked" in body, body)
+
     side = os.path.join(project, "side.pdf")
     sideways = ") Tj ET BT /F1 12 Tf 0 1 -1 0 300 200 Tm (Total 1500 USD Ref 20260412"
     pdfn(side, ["An ordinary page with enough words on it, 1,250,000 riel on 12/03/2026, item 4821.",

@@ -761,7 +761,8 @@ def field_lines(doc):
                 label = (read(raw.FPDFAnnot_GetFormFieldAlternateName, form, annot)
                          or read(raw.FPDFAnnot_GetFormFieldName, form, annot))
                 if field in (raw.FPDF_FORMFIELD_CHECKBOX, raw.FPDF_FORMFIELD_RADIOBUTTON):
-                    if field == raw.FPDF_FORMFIELD_RADIOBUTTON:  # the buttons of a group share one name
+                    # the buttons of a group share one name, as do Yes and No check boxes
+                    if field == raw.FPDF_FORMFIELD_RADIOBUTTON or raw.FPDFAnnot_GetFormControlCount(form, annot) > 1:
                         label += f" ({read(raw.FPDFAnnot_GetFormFieldExportValue, form, annot)})"
                     value = "ticked" if raw.FPDFAnnot_IsChecked(form, annot) else "not ticked"
                 elif field in (raw.FPDF_FORMFIELD_COMBOBOX, raw.FPDF_FORMFIELD_LISTBOX):
