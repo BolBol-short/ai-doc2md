@@ -286,6 +286,18 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     check("second part merged, original kept once", rc == 0 and body.index("Twenty-five") < body.index("Second part")
           and body.count(KM) == 1 and body.count("<!-- original: extracted -->") == 1 and "part(s) 1, 2" in head, out + err + body)
 
+    parts_doc = os.path.join(project, "parts.docx")
+    docx(parts_doc, KM + " 5678")
+    md = store(parts_doc, "=== page 1 ===\nFirst part.")[1].strip()
+    head = body_of(md)[0]
+    check("Khmer office file, one part stored: todo line stays", head.count("todo:") == 1 and "ai-reading:" in head, head)
+    store(parts_doc, "=== page 2 ===\nSecond part.")
+    head = body_of(md)[0]
+    check("another part stored: still one todo line", head.count("todo:") == 1, head)
+    store(parts_doc, "The whole file in English, 5678.")
+    head = body_of(md)[0]
+    check("whole file stored without markers: todo line gone", "todo:" not in head and "ai-reading:" in head, head)
+
     mixed = os.path.join(project, "mixed.pdf")
     pdfn(mixed, ["English page one with quite enough words on it to count as a page of real text, number 5150.", "ABCDEFGHIJKLMNOPQRSTUVWXY", ""])
     out = hook(mixed)

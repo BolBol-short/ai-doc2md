@@ -4,7 +4,8 @@
   doc2md.py <file>               print the path of the cached .md
   doc2md.py --render <pdf> 2-4 [px]   PNGs of the original pages (scans, charts, layout)
   doc2md.py --store <file> <text.md> [model]  keep an AI reading/translation as the cached copy; text.md has
-                                 "=== page N ===" before each page (office files: a file without markers is one part)
+                                 "=== page N ===" before each page (office files: a file without markers is the
+                                 whole file; with markers a todo: line stays)
   doc2md.py --forget <file>      delete every cached copy of that file
   doc2md.py --setup              install markitdown in an isolated environment (ask the user first)
   doc2md.py                      optional Claude Code hook mode (JSON on stdin): PreToolUse rewrites
@@ -421,23 +422,25 @@ def escape(text):
 
 
 def read_pages(pdf, text_path):
-    """{page: text} from a --store file, which has "=== page N ===" before each page."""
+    """({page: text}, True if marked) from a --store file, which has "=== page N ===" before each page."""
     with open(text_path, encoding="utf-8-sig") as f:
         new = f.read()
     parts = re.split(r"^=== page (\d+) ===[ \t]*$", new, flags=re.M)
-    if len(parts) == 1 and not pdf:
+    marked = len(parts) > 1
+    if not marked and not pdf:
         parts = ["", "1", new]
     if len(parts) == 1 or parts[0].strip():
         raise Skip("start every page with a line '=== page N ==='")
-    return dict(zip(map(int, parts[1::2]), parts[2::2]))
+    return dict(zip(map(int, parts[1::2]), parts[2::2])), marked
 
 
-def store(real, source, pages, info=None, extra=(), images=None, fresh=False, original=None, by="an AI model"):
+def store(real, source, pages, info=None, extra=(), images=None, fresh=False, original=None, by="an AI model", partial=False):
     """Put an AI model's pages into the cached copy (same content key); other pages keep the extracted text.
 
     info: {"pages", "raw": {str(n): text}, "unread"} if the caller has it. extra: more header lines.
     images: the pages were read from page images. fresh: drop what an earlier store left.
-    original: an Office file's own text, when the caller wants it other than as cached."""
+    original: an Office file's own text, when the caller wants it other than as cached.
+    partial: the pages may not be the whole file."""
     pdf = real.lower().endswith(".pdf")
     images = pdf if images is None else images
     for number, text in pages.items():
@@ -467,6 +470,8 @@ def store(real, source, pages, info=None, extra=(), images=None, fresh=False, or
         kinds = ("source:", "converted:", "original:", "level:", "full-would-add:")
         if not fresh:  # earlier warnings may be about pages this store does not touch
             kinds += ("warning:",)
+        if partial and not pdf:  # an Office file's parts cannot be counted; a PDF's todo line is computed below
+            kinds += ("todo:",)
         keep = [line for line in header.splitlines()
                 if line.startswith(kinds) and (line.startswith("warning:") or not line.startswith(replaced))]
         keep += extra
@@ -753,8 +758,8 @@ def main():
         if guarded([full, real], os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()):
             raise Skip("a Read deny or ask rule covers this file; use the Read tool so the rule applies")
         if save:
-            pages = read_pages(real.lower().endswith(".pdf"), args[2])
-            print(store(real, full, pages, by=" ".join(args[3:]).strip() or "an AI model"))
+            pages, marked = read_pages(real.lower().endswith(".pdf"), args[2])
+            print(store(real, full, pages, by=" ".join(args[3:]).strip() or "an AI model", partial=marked))
         elif render:
             if not real.lower().endswith(".pdf"):
                 raise Skip("--render is for PDF only")
