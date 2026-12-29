@@ -518,7 +518,8 @@ def store(real, source, pages, info=None, extra=(), images=None, fresh=False, or
         if partial and not pdf:  # an Office file's parts cannot be counted; a PDF's todo line is computed below
             kinds += ("todo:",)
         keep = [line for line in header.splitlines()
-                if line.startswith(kinds) and (line.startswith("warning:") or not line.startswith(replaced))]
+                if line.startswith(kinds) and (line.startswith("warning:") or not line.startswith(replaced))
+                and not (fresh and line.startswith("full-would-add: nothing"))]
         keep += extra
         if pdf:
             if info is None:

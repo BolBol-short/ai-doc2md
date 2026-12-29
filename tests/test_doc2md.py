@@ -361,6 +361,15 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     check("and stays protected after another part",
           store(parts_doc, "=== page 1 ===\nOne block only.")[0] == 1, body_of(md)[0])
 
+    with open(md, encoding="utf-8") as f:
+        full = f.read().replace("level: text", "full-would-add: nothing, this is a full copy\nlevel: full")
+    with open(md, "w", encoding="utf-8") as f:  # as a join at level full leaves it
+        f.write(full)
+    store(parts_doc, "A new whole text.")
+    head = body_of(md)[0]
+    check("a whole store over a full copy no longer claims to be one", "level: text" in head and "full copy" not in head
+          and "level: full" not in head, head)
+
     printed = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "benchmark", "documents", "en-report.pdf")
     if os.path.isfile(printed):  # not part of an installed copy
         body = body_of(run(printed)[1].strip())[1]
