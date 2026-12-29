@@ -16,7 +16,7 @@ markitdown converts a document once into a shared cache every agent can read; an
 
 A file name with `$`, a backtick or a double quote can run as code inside double quotes: pass such a path in single quotes (the scripts print a placeholder for it). An apostrophe in the name ends single quotes: write each one as `'\''` in bash, `''` in PowerShell (which needs the same doubling for curly `‘ ’`).
 
-`DIR` is the folder that holds this file (in Claude Code: `${CLAUDE_SKILL_DIR}`). `PY` is `py -3` on Windows (`python` if there is no `py`) and `python3` on macOS and Linux.
+`DIR` is the folder that holds this file (in Claude Code: `${CLAUDE_SKILL_DIR}`). `PY` is `py -3` on Windows (`python` if there is no `py`) and `python3` on macOS and Linux. A command that the scripts print may start with a quoted interpreter path: in PowerShell put `& ` before it, in bash run it as printed.
 
 **Python missing** (no Python command runs; a Windows `python` that only says "Python was not found" is the Microsoft Store placeholder): before asking, check for another Python further down PATH (`type -a python python3` in bash, `where.exe python` in cmd or PowerShell) and use its full path. If there is none, ask the user once whether to install Python 3.13 for the current user. Only on a yes: on Windows run `winget install --id Python.Python.3.13 --exact --source winget --scope user`, elsewhere or without winget point them to https://www.python.org/downloads/; then they restart the agent and its terminal or editor. On a no, read the file with your normal tools and do not ask again in this session.
 
