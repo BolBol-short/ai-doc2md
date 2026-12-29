@@ -773,6 +773,7 @@ def field_lines(doc):
                     value = read(raw.FPDFAnnot_GetFormFieldValue, form, annot)  # 1 << 13: a password field
             raw.FPDFPage_CloseAnnot(annot)
             if value:
+                label = re.sub(r":(?= |$)", "", label)  # ": " ends the label (pages.py cuts it off there)
                 found.setdefault(number, []).append(f"- page {number}, {label}: {value}")
     return found
 

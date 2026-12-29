@@ -32,6 +32,7 @@ KHMER_DIGITS = str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")
 NOT_TEXT = re.compile(r"\(cid:\d+\)|!\[[^\]]*\]\([^)]*\)|<!--.*?-->", re.S)
 # 1,234,567 but not 0,125 (a decimal comma) or 5,100,2000 (a list)
 THOUSANDS = re.compile(r"(?<!\d)(?<!\d,)[1-9]\d{0,2}(?:,\d{3})+(?!,?\d)")
+FIELD_LABEL = re.compile(r"^- page \d+, .*?: ", re.M)  # what doc2md puts before a form value
 
 
 def slashed(path):
@@ -387,6 +388,13 @@ def numbers(text):
     return set(re.findall(r"\d+(?:[.:/-]\d+)*", THOUSANDS.sub(lambda m: m[0].replace(",", ""), text)))
 
 
+def compared(text):
+    """(a page's own text, that plus its form values): the field list's heading, page and field names hold digits
+    that are not the document's."""
+    own, _, listed = text.partition(d.FIELDS)
+    return own, own + FIELD_LABEL.sub(" ", listed)
+
+
 def join(args):
     full, real = source_of(args.file)
     before = d.version_of(real)
@@ -417,7 +425,8 @@ def join(args):
     level, pdf = state["level"], real.lower().endswith(".pdf")
     word = "page" if pdf else "slide" if real.lower().endswith(".pptx") else "block"
     raw = {int(n): text for n, text in state["raw"].items()}
-    lost = [f"page {n}: {', '.join(sorted(gone)[:10])}" for n in sorted(done) if (gone := numbers(raw[n]) - numbers(done[n]))]
+    lost = [f"page {n}: {', '.join(sorted(gone)[:10])}" for n in sorted(done)
+            if (gone := numbers(compared(raw[n])[1]) - numbers(done[n]))]
     doubts = sum(t.count("[?]") for t in done.values())
     names = sum(t.count("[check name]") for t in done.values())
 
@@ -469,7 +478,7 @@ def join(args):
     print(f"level: {level if complete else 'partial (other pages still to do)'}; pages: {state['count']}, all present; "
           f"read by AI: {ranges(done)}")
     print(f"[?] marks: {doubts}; names to check: {names}")
-    blind = [n for n in done if not NOT_TEXT.sub("", raw[n]).strip()]
+    blind = [n for n in done if not NOT_TEXT.sub("", compared(raw[n])[0]).strip()]
     print("numbers missing: " + ("; ".join(lost) if lost else "none")
           + (f"; not compared on page(s) {ranges(blind)}, which have no extracted text" if blind else ""))
     if level == "text":

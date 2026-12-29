@@ -200,6 +200,39 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     answer(state()["parts"][0])
     run("join", strips)
 
+    photo = "q 612 0 0 {} 0 {} cm BI /W 1 /H 1 /CS /G /BPC 8 ID A EI Q "
+    def form_pdf(path, value):
+        """A scanned page with one filled text field, whose name and tooltip hold digits."""
+        scan = photo.format(792, 0)
+        objs = ["<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[5 0 R]>>>>", "<</Type/Pages/Count 1/Kids[3 0 R]>>",
+                "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Annots[5 0 R]>>",
+                f"<</Length {len(scan)}>>\nstream\n{scan}\nendstream",
+                "<</Type/Annot/Subtype/Widget/FT/Tx/Rect[100 100 300 120]/F 4/T(topmostSubform[0].f1_01[0])"
+                f"/TU(Box 17: wages)/V({value})>>"]
+        out, offs = "%PDF-1.7\n", []
+        for i, o in enumerate(objs, 1):
+            offs.append(len(out))
+            out += f"{i} 0 obj\n{o}\nendobj\n"
+        xref = len(out)
+        out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n" + "".join(f"{o:010} 00000 n \n" for o in offs)
+        out += f"trailer\n<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n"
+        with open(path, "w", newline="") as f:
+            f.write(out)
+
+    wages = os.path.join(project, "wages.pdf")
+    form_pdf(wages, "5000")
+    run("plan", wages)
+    answer(state()["parts"][0], "Wages: 5000")
+    log = run("join", wages)[1]
+    check("a scan with a filled field: not compared, and no digits of the script's list or field names reported",
+          "numbers missing: none; not compared on page(s) 1" in log, log)
+    form_pdf(wages, "6100")
+    run("plan", wages)
+    answer(state()["parts"][0], "Wages")
+    log = run("join", wages)[1]
+    check("a field value the reading lost is still reported", "numbers missing: page 1: 6100;" in log, log)
+
+
     target = os.path.join(project, "plain.md")
     check("here copies beside the source", run("here", plain)[0] == 0 and read(target).split("\n---\n")[1] == read(md).split("\n---\n")[1])
     head = read(target).split("\n---\n")[0]
