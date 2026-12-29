@@ -436,6 +436,8 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
                 inside("sdt", inside("sdtContent", wr(" 33"))))
          + para('<w:r><w:t>12</w:t><w:cr/><w:t>34</w:t><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="none"/>'
                 '<w:t>56</w:t><w:noBreakHyphen/><w:t>78</w:t><w:sym w:font="Symbol" w:char="F02D"/><w:t>9</w:t></w:r>')
+         + para('<w:r><w:t>21</w:t><w:br w:type="page"/><w:t>43</w:t>'
+                "<w:br w:clear='all' w:type='column' /><w:t>65</w:t></w:r>")
          + para(boxed) + inside("tbl", inside("sdt", inside("sdtContent", inside("tr", cell))))
          + para(wr("Noted"), '<w:r><w:footnoteReference w:id="1"/></w:r>'),
          parts={"footnotes": '<w:footnote w:id="1">' + para(wr("Rate "), inside("fldSimple", wr("7.5"), ' w:instr="x"'))
@@ -445,6 +447,7 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     got = body(wrapped)
     for name, text in (("field result", "Total due: 8450"), ("wrapped runs", "In 22 77 88 11 55 33"),
                        ("carriage return and position tab keep numbers apart", "12\n34 56"),
+                       ("page and column breaks keep numbers apart", "21\n43\n65"),
                        ("no-break hyphen and symbol", "56\u201178\u22129"), ("text box", "boxed 66"),
                        ("content control around rows and cells", "| cell 44 |"), ("field in a footnote", "Rate 7.5")):
         check("docx: " + name, text in got, got)

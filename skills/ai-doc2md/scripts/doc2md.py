@@ -95,7 +95,8 @@ NUMBERING = "warning: automatic numbers of lists or headings are missing or can 
 MAX_UNPACKED = 256 * 1024 * 1024  # bytes of an Office file once unzipped
 # mammoth drops these .docx elements with their text (fields, wrappers) or joins the digits on both sides of them
 WORD_REPAIRS = [(re.compile(rb"</?w:(?:fldSimple|customXml|dir|bdo)(?=[\s/>])(?:[^>\"']|\"[^\"]*\"|'[^']*')*>"), b""),
-                (re.compile(rb"<w:cr\s*/>"), b"<w:br/>"), (re.compile(rb"<w:ptab\b[^>]*/>"), b"<w:tab/>")]
+                (re.compile(rb"<w:cr\s*/>"), b"<w:br/>"), (re.compile(rb"<w:ptab\b[^>]*/>"), b"<w:tab/>"),
+                (re.compile(rb"<w:br\b(?=[^>]*\sw:type\s*=\s*[\"'](?:page|column)[\"'])[^>]*/>"), b"<w:br/>")]
 
 
 class Skip(Exception):
