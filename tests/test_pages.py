@@ -95,6 +95,7 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     text = read(log.split("DONE ")[1].splitlines()[0])
     check("join keeps order", rc == 0 and text.index("77 units") < text.index("Recovered words 2") < text.index("88 units"), log)
     check("[?] counted and recorded", "[?] marks: 1" in log and "marked [?]" in text and "page(s) 2 of 3" in text, log)
+    check("a page without extracted text: numbers not called checked", "numbers missing: none; not compared on page(s) 2" in log, log)
     check("parts, inputs and plan removed", not glob.glob(os.path.join(out, "*")) and not glob.glob(os.path.join(cache, "*.in*.txt")))
 
     rc, log = run("plan", mixed, "--level", "full")

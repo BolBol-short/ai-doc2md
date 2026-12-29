@@ -451,7 +451,9 @@ def join(args):
     print(f"level: {level if complete else 'partial (other pages still to do)'}; pages: {state['count']}, all present; "
           f"read by AI: {ranges(done)}")
     print(f"[?] marks: {doubts}; names to check: {names}")
-    print("numbers missing: " + ("; ".join(lost) if lost else "none"))
+    blind = [n for n in done if not raw[n].strip()]
+    print("numbers missing: " + ("; ".join(lost) if lost else "none")
+          + (f"; not compared on page(s) {ranges(blind)}, which have no extracted text" if blind else ""))
     if level == "text":
         print(f"full-would-add: {state['worth']}")
 
