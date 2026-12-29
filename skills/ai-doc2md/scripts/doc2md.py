@@ -779,9 +779,13 @@ def main():
         sys.exit(__doc__)
     try:
         full, real = resolve(args[1] if render or save else args[0], os.getcwd())
-        if guarded([full, real], os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()):
+        project = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+        if guarded([full, real], project):
             raise Skip("a Read deny or ask rule covers this file; use the Read tool so the rule applies")
         if save:
+            text = os.path.abspath(args[2])  # what is in it ends up in the shared cache
+            if guarded([text, os.path.realpath(text)], project):
+                raise Skip("a Read deny or ask rule covers the text file; it is not copied into the cache")
             pages, marked = read_pages(real.lower().endswith(".pdf"), args[2])
             print(store(real, full, pages, by=" ".join(args[3:]).strip() or "an AI model",
                         # unmarked: an Office file's whole text (a PDF needs markers), so `pages plan` has nothing left to do

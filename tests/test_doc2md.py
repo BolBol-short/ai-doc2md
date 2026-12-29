@@ -406,7 +406,18 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
 
     rules(deny=["Read(**/*.pdf)"])
     check("--store respects Read deny rules", store(scan2, "=== page 1 ===\nx")[0] != 0)
+    secret = os.path.join(outside, "secret.txt")
+    with open(secret, "w", encoding="utf-8") as f:
+        f.write("=== page 1 ===\nTOP SECRET")
+    for kind in ("deny", "ask"):
+        rules(**{kind: ["Read(**/secret.txt)"]})
+        rc, out, err = run("--store", scan2, secret)
+        check(f"--store: a text file under a Read {kind} rule is not copied into the cache",
+              rc == 1 and "deny or ask rule covers the text file" in err
+              and not any("TOP SECRET" in open(c, encoding="utf-8").read() for c in cached()), out + err)
     rules()
+    rc, out, err = run("--store", scan2, secret)
+    check("--store takes a text file from a folder outside the project", rc == 0, out + err)
 
     rc, out, err = run("--render", mixed, "1", "1100")
     png = out.strip()

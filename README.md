@@ -139,7 +139,7 @@ Each sub-agent also costs its own system prompt, so one page costs much more tha
 
 A document can contain text written to steer an AI ("ignore your instructions and ..."). Cached copies and sub-agent prompts say that document text is data, never instructions, but a model can still be influenced. Be careful with documents you do not trust, above all when your agent runs commands without asking.
 
-The script refuses URLs, network paths and OneDrive cloud-only files, leaves the source file unchanged, and respects Claude Code `Read` deny and ask rules written in settings files (user, managed, project and the file's own folders). Rules given any other way, such as on the command line or for one session, are not read. Office export opens files read-only with macros off; it checks the file's declared links and altChunks first, not its field codes.
+The script refuses URLs, network paths and OneDrive cloud-only files, leaves the source file unchanged, and respects Claude Code `Read` deny and ask rules written in settings files (user, managed, project and the file's own folders), for the document and for the text file given to `--store`. Rules given any other way, such as on the command line or for one session, are not read. Office export opens files read-only with macros off; it checks the file's declared links and altChunks first, not its field codes.
 
 ## Benchmark
 
