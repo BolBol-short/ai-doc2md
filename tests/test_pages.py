@@ -201,6 +201,16 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     run("join", strips)
 
     photo = "q 612 0 0 {} 0 {} cm BI /W 1 /H 1 /CS /G /BPC 8 ID A EI Q "
+    album = os.path.join(project, "album.pdf")  # two photos under a long text; a whole-page scan with a thin band
+    pdf(album, [f"{'A caption with many words about the photographs. ' * 5}) Tj ET "
+                f"{photo.format(378, 414)}{photo.format(378, 0)}BT /F1 11 Tf 40 397 Td (End",
+                f"Page 2) Tj ET {photo.format(792, 0)}{photo.format(4, 780)}BT /F1 11 Tf 40 20 Td (7"])
+    run("plan", album)
+    check("photos on a page with text stay pictures; a band on a scan is not minus one", state()["pictures"] == [2, 0],
+          state()["pictures"])
+    answer(state()["parts"][0])
+    run("join", album)
+
     def form_pdf(path, value):
         """A scanned page with one filled text field, whose name and tooltip hold digits."""
         scan = photo.format(792, 0)

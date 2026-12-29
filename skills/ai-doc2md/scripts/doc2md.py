@@ -848,11 +848,13 @@ def page_objects(page):
         elif obj.type == raw.FPDF_PAGEOBJ_IMAGE:
             left, bottom, right, top = obj.get_bounds()
             share = (right - left) * (top - bottom) / (width * height)
-            found["pictures"] += 0.02 < share < 0.9
-            strips += share < 0.9 and max(right - left, top - bottom) >= 0.9 * min(width, height)
+            picture = 0.02 < share < 0.9
+            found["pictures"] += picture
+            strips += picture and max(right - left, top - bottom) >= 0.9 * min(width, height)
             covered += share
     found["scan"] = covered >= 0.9
-    if found["scan"]:  # the pieces of a scan are not pictures of their own
+    # the pieces of a scan are not pictures of their own; on a page with text, photos that fill it are
+    if found["scan"] and len("".join(page.get_textpage().get_text_range().split())) < SCAN_TEXT:
         found["pictures"] -= strips
     return found
 
