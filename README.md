@@ -133,6 +133,7 @@ Each sub-agent also costs its own system prompt, so one page costs much more tha
 - Values read from a chart are approximate and marked `~`.
 - Values of PDF form fields and notes are listed after the text under the field's name, not beside their printed labels. XFA-only forms are not read.
 - Excel files give stored values and last saved formula results, not what the cell format shows (25% is `0.25`, 501 shown as `00501` is `501`). Word headers, footers and comments are left out, as are Word text with a phonetic guide (ruby) and symbols inserted from fonts other than Symbol, Wingdings and Webdings.
+- Automatic numbers of Word lists and headings are not all reproduced. Only a plain `1. 2. 3.` list is reliable; a copy where numbers are missing or can differ has a `warning:` line, and clause numbers are then checked in the original.
 - Superscripts and subscripts are kept (`10<sup>6</sup>`) only where Word text is raised or lowered directly. In PowerPoint and Excel, or set by a Word style, they are lost: 10 with a raised 6 reads as `106`.
 - Word and PowerPoint page view needs Office on Windows; without it you get the text only. Files that declare an outside link (other than a hyperlink), embed an altChunk (HTML and the like), or cannot be checked are not opened in Office. Field codes such as `INCLUDEPICTURE` are not checked, so this does not rule out every outside fetch.
 - PDFs over 100 pages use plain text extraction (no Markdown tables) for pages a model does not read.

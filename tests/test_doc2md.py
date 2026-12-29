@@ -456,7 +456,75 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
         f.seek(at)
         f.write(b"word/Document.xml")
     got = body(cased)
-    check("docx: part names that differ in case", "Still read" in got, got)
+    # older markitdown cannot read such a file at all, and says so
+    check("docx: part names that differ in case", "Still read" in got or "and header" in got, got)
+
+    def level(ilvl, fmt="decimal", text=None, start=1, style=""):
+        link = f'<w:pStyle w:val="{style}"/>' if style else ""
+        return (f'<w:lvl w:ilvl="{ilvl}"><w:start w:val="{start}"/><w:numFmt w:val="{fmt}"/>{link}'
+                f'<w:lvlText w:val="{text or f"%{ilvl + 1}."}"/></w:lvl>')
+
+    def item(text, num=1, ilvl=0, style=""):
+        style = f'<w:pStyle w:val="{style}"/>' if style else ""
+        numbered = f'<w:numPr><w:ilvl w:val="{ilvl}"/><w:numId w:val="{num}"/></w:numPr>' if num else ""
+        return f"<w:p><w:pPr>{style}{numbered}</w:pPr>{wr(text) if text else ''}</w:p>"
+
+    # lists 1, 2 and 6 are one kind (6 starts again at 1), 3 starts at 5, 4 is (a), 5 is bullets, 7 is a List Number style
+    lists = [level(0) + level(1), level(0), level(0, start=5), level(0, "lowerLetter", "(%1)"), level(0, "bullet", "*") + level(1, "bullet", "*"),
+             level(0, style="ListNumber")]
+    numbering = ("".join(f'<w:abstractNum w:abstractNumId="{i}">{xml}</w:abstractNum>' for i, xml in enumerate(lists, 1))
+                 + "".join(f'<w:num w:numId="{n}"><w:abstractNumId w:val="{a}"/></w:num>'
+                           for n, a in ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (7, 6), (8, 1)))
+                 + '<w:num w:numId="6"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>'
+                   "</w:lvlOverride></w:num>")
+    styles = "".join(f'<w:style w:type="paragraph" w:styleId="{i}"><w:name w:val="{n}"/>{x}</w:style>' for i, n, x in (
+        ("Heading1", "heading 1", ""), ("ListNumber", "List Number", '<w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr>'),
+        ("Loose", "Loose", '<w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr>')))
+    cell = lambda text: "<w:tc>" + item(text) + "</w:tc>"
+    cases = (
+            ("no list", False, para(wr("Plain."))),
+            ("a list from 1", False, item("a") + item("b") + item("c") + para(wr("After."))),
+            ("sublists restarting under each item", False, item("a") + item("a1", ilvl=1) + item("b") + item("b1", ilvl=1)),
+            ("two separate lists", False, item("a") + item("b") + para(wr("Then.")) + item("c", 2)),
+            ("a restarted list after text", False, item("a") + para(wr("Then.")) + item("b", 6)),
+            ("bullets", False, item("a", 5) + para(wr("Then.")) + item("b", 5)),
+            ("bullets under an item", False, item("a") + item("x", 5, 1) + item("b")),
+            ("blank lines between items", False, item("a") + para() + item("b")),
+            ("a List Number style", True, item("a", 0, style="ListNumber") + item("b", 0, style="ListNumber")),
+            ("restarted after a blank line", True, item("a") + para() + item("b", 6)),
+            ("continued through another num", True, item("a") + para(wr("Then.")) + item("b", 8)),
+            ("a num that is not defined", True, item("a", 99)),
+            ("a level that is not a number", True, item("a", 1, "x")),
+            ("continued after a paragraph", True, item("a") + para(wr("Then.")) + item("b")),
+            ("continued after bullets", True, item("a") + item("x", 5) + item("b")),
+            ("restarted with no text between", True, item("a") + item("b", 6)),
+            ("starts at 5", True, item("a", 3)),
+            ("letters", True, item("a", 4)),
+            ("an empty item takes a number", True, item("a") + item("") + item("c")),
+            ("numbered heading", True, item("Terms", style="Heading1")),
+            ("numbered table cells", True, "<w:tbl><w:tr>" + cell("a") + cell("b") + "</w:tr></w:tbl>"),
+            ("numbering from a style only", True, item("a", 0, style="Loose")))
+    for name, _, xml in cases:
+        docx(os.path.join(project, f"list {name}.docx"), body=xml, parts={"numbering": numbering, "styles": styles})
+    code = ("import json, runpy, sys; odd = runpy.run_path(sys.argv[1])['odd_numbering']; "
+            "print(json.dumps([odd(path) for path in sys.argv[2:]]))")
+    r = subprocess.run([sys.executable, "-c", code, SCRIPT, *(os.path.join(project, f"list {c[0]}.docx") for c in cases)],
+                       capture_output=True, text=True)
+    for (name, odd, _), got in zip(cases, json.loads(r.stdout) if r.stdout else [None] * len(cases)):
+        check(f"numbering, {name}: " + ("warned" if odd else "no warning"), got == odd, r.stderr or got)
+    for name, odd in (("starts at 5", True), ("a list from 1", False)):
+        rc, out, err = run(os.path.join(project, f"list {name}.docx"))
+        check(f"numbering header, {name}", rc == 0 and ("warning: automatic numbers" in err) == odd, out + err)
+    listed = os.path.join(project, "list starts at 5.docx")
+    whole = os.path.join(tmp, "whole.md")
+    with open(whole, "w", encoding="utf-8") as f:
+        f.write("The whole list in English.")
+    rc, out, err = run("--store", listed, whole)
+    with open(out.strip(), encoding="utf-8") as f:
+        head = f.read().split("\n---\n")[0]
+    check("a whole store keeps the numbering warning", rc == 0 and "warning: automatic numbers" in head, head + err)
+    note = batch(listed)
+    check("numbering warning reaches the agent", "Read this instead" in note and "automatic numbers" in note, note)
 
     secret = os.path.join(project, "secret", "plan.docx")
     os.makedirs(os.path.dirname(secret))
