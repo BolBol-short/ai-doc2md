@@ -1,0 +1,50 @@
+{
+ "C/mixed-notes.1": {
+  "seconds": 144.4,
+  "tokens": 731059,
+  "output_tokens": 15665,
+  "startup": 32657,
+  "net_tokens": 43952,
+  "agents": 1
+ },
+ "C/khmer-report.1": {
+  "seconds": 155.8,
+  "tokens": 665851,
+  "output_tokens": 20414,
+  "startup": 32663,
+  "net_tokens": 64550,
+  "agents": 1
+ },
+ "C/khmer-report.2": {
+  "seconds": 123.5,
+  "tokens": 519091,
+  "output_tokens": 14054,
+  "startup": 32659,
+  "net_tokens": 46692,
+  "agents": 1
+ },
+ "D/khmer-report.1": {
+  "seconds": 161.4,
+  "tokens": 847060,
+  "output_tokens": 20783,
+  "startup": 32723,
+  "net_tokens": 52079,
+  "agents": 1
+ },
+ "D/khmer-report.2": {
+  "seconds": 144.0,
+  "tokens": 470791,
+  "output_tokens": 19218,
+  "startup": 32725,
+  "net_tokens": 51726,
+  "agents": 1
+ },
+ "D/mixed-notes.1": {
+  "seconds": 163.1,
+  "tokens": 664697,
+  "output_tokens": 17430,
+  "startup": 32731,
+  "net_tokens": 38658,
+  "agents": 1
+ }
+}

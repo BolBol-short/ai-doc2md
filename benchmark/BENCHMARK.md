@@ -147,10 +147,28 @@ re-scoring every saved output:
   after Khmer digits. In 4 of 6 Khmer runs the digits were added inside the original line
   (`ថ្ងៃទី ២៦ (26) វិច្ឆិកា ២០១៣ (2013)`), so a search for the Khmer date fails. To reproduce: convert
   `documents/mixed-notes.pdf` at `:full` and search the Khmer lines for `(`. It does not happen every time.
-  The prompt was changed after this benchmark ran (Arabic digits now go in the English only); the benchmark was not
-  re-run, so all numbers here are from before that fix.
+  The prompt was changed after this benchmark ran (Arabic digits now go in the English only). All numbers above are from
+  before that fix; the next section re-runs the Khmer documents with it.
 - Khmer copies carried 17 to 35 `[check name]` marks on 2 or 3 pages.
 - An agent that runs the skill while itself being a sub-agent reads the page images itself, as the skill says.
+
+## Re-run after the Khmer digit fix
+
+The two documents the fix can change were run again on 29 December 2026 with the corrected prompt, same model and
+settings: the Khmer PDF twice and the mixed PDF once, at `:text` and at `:full`, 6 runs in all. The other conditions and
+documents were not re-run. Outputs, time and tokens are in `outputs-khmer-fix/`.
+
+| | :text before | :text after | :full before | :full after |
+|---|---|---|---|---|
+| runs with Arabic digits added inside the Khmer | 2 of 3 | 0 of 3 | 2 of 3 | 0 of 3 |
+| Khmer PDF: error rate | 0.00% | 0.00% | 0.00% | 0.00% |
+| Khmer PDF: table cells (names are made up) | 92.6% (90.7-94.4) | 93.5% (92.6-94.4) | 94.4% (92.6-96.3) | 96.3% (94.4-98.1) |
+| Mixed PDF: error rate / numbers | 0.00% / 100% | 0.00% / 100% | 0.00% / 100% | 0.00% / 100% |
+
+- The digit damage is gone in these 6 runs. That is a small number: it shows the prompt works, not that it never happens.
+- The table cell differences are within what two runs of the same condition differ by. They are not an improvement.
+- Times and tokens were higher than before (for example 140 s against 107 s for the Khmer PDF at `:text`), but other work
+  ran on the laptop at the same time, and agents enlarged a different number of image parts. Do not compare them.
 
 ## Limits
 
@@ -173,7 +191,8 @@ re-scoring every saved output:
 
 ## Reproduce
 
-Re-score the saved outputs: `python score.py report truth outputs`. This covers the nine generated documents; the text
+Re-score the saved outputs: `python score.py report truth outputs` (the Khmer re-run: `outputs-khmer-fix` instead of
+`outputs`). This covers the nine generated documents; the text
 and outputs of the real scans are not included here, so their rows cannot be re-scored from this folder.
 
 Run again (Windows with Edge, Word, PowerPoint; Python with matplotlib, pillow, pypdfium2, python-docx, python-pptx):

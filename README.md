@@ -129,7 +129,7 @@ The script refuses URLs, network paths and OneDrive cloud-only files, leaves the
 
 ## Benchmark
 
-Nine generated documents (25 pages or slides), one model (Claude Sonnet), December 2026. A small test: see [BENCHMARK.md](benchmark/BENCHMARK.md). The benchmark ran before a later fix for Khmer digit handling and was not re-run.
+Nine generated documents (25 pages or slides), one model (Claude Sonnet), December 2026. A small test: see [BENCHMARK.md](benchmark/BENCHMARK.md). The table is from before a fix for Khmer digit handling; only the two Khmer documents were re-run after it, with about the same accuracy.
 
 | | markitdown alone | AI reads page images | ai-doc2md `:text` | ai-doc2md `:full` |
 |---|---|---|---|---|
