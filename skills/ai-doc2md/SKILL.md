@@ -16,7 +16,9 @@ markitdown converts a document once into a shared cache every agent can read; an
 
 A file name with `$`, a backtick or a double quote can run as code inside double quotes: pass such a path in single quotes (the scripts print a placeholder for it). An apostrophe in the name ends single quotes: write each one as `'\''` in bash, `''` in PowerShell (which needs the same doubling for curly `‘ ’`).
 
-`DIR` is the folder that holds this file (in Claude Code: `${CLAUDE_SKILL_DIR}`). `PY` is `py -3` on Windows and `python3` on macOS and Linux. No Python at all: point the user to https://www.python.org/downloads/ and stop.
+`DIR` is the folder that holds this file (in Claude Code: `${CLAUDE_SKILL_DIR}`). `PY` is `py -3` on Windows (`python` if there is no `py`) and `python3` on macOS and Linux.
+
+**Python missing** (no Python command runs; a Windows `python` that only says "Python was not found" is the Microsoft Store placeholder): ask the user once whether to install Python 3.13 for the current user. Only on a yes: on Windows run `winget install --id Python.Python.3.13 --exact --source winget --scope user`, elsewhere or without winget point them to https://www.python.org/downloads/; then they restart the agent and its terminal or editor. On a no, read the file with your normal tools and do not ask again in this session.
 
 **markitdown missing** (a script says so): ask the user once whether to install it (about 80 MB of downloads, into its own isolated environment). Only on a yes, run `doc2md --setup`, then go on. Never install without that question.
 

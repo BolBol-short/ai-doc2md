@@ -34,7 +34,20 @@ PRIVATE = os.path.join(DATA, "venv")  # --setup without uv or pipx
 OWN = re.compile(r"-[0-9a-f]{16}\.(md|lock|office\.txt|plan\.txt|in\d+\.txt|p\d+\.png(\.tmp)?)$|^ai-doc2md-\w+\.tmp$")
 CONFIG = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 SELF = os.path.abspath(__file__).replace("\\", "/")
-PYTHON = "py -3" if shutil.which("py") else "python3" if shutil.which("python3") else "python"
+
+
+def usable(name):
+    """On PATH and it runs: without Python, Windows has Microsoft Store stubs of these names in WindowsApps."""
+    path = shutil.which(name)
+    if not path or "WindowsApps" not in path:
+        return bool(path)
+    try:
+        return not subprocess.run([path, "-V"], capture_output=True, stdin=subprocess.DEVNULL, timeout=30).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+PYTHON = "py -3" if usable("py") else "python3" if usable("python3") else "python"
 COMMAND = f'{PYTHON} "{SELF}"'
 PINNED = "0.1.10"
 OLDEST = (0, 1, 4)  # the first with the pdfminer.six security fix

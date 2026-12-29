@@ -14,7 +14,7 @@ It is a Claude Code plugin and an [Agent Skill](https://agentskills.io) that use
 
 ## Requirements
 
-- Python 3.10 or newer ([download](https://www.python.org/downloads/)).
+- Python 3.10 or newer ([download](https://www.python.org/downloads/)). Without it, the agent asks before installing anything (on Windows it can use `winget`); say no and files are read as usual.
 - markitdown 0.1.4 or newer with `pypdfium2` (included with its `pdf` extra from 0.1.5). The first use offers to install 0.1.10.
 - Claude Code on Windows: Git for Windows (the automatic hook runs in Git Bash).
 - Optional, for pictures and layout in Word and PowerPoint files: Windows with Microsoft Word or PowerPoint.
@@ -34,7 +34,7 @@ In a session:
 
 Then restart Claude Code. (Or clone the repository to `~/.claude/skills/ai-doc2md`.)
 
-**The first use asks to download markitdown**: about 80 MB of downloads, about 250 MB on disk, in an isolated environment (a `uv` tool, else a `pipx` app, else a private virtual environment in `~/.ai-doc2md/venv`). Your own Python packages are not touched, and nothing is installed without your yes. To install it yourself instead:
+**The first use asks to download markitdown**: about 80 MB of downloads, about 250 to 400 MB on disk, in an isolated environment (a `uv` tool, else a `pipx` app, else a private virtual environment in `~/.ai-doc2md/venv`). Your own Python packages are not touched, and nothing is installed without your yes. To install it yourself instead:
 
 ```
 uv tool install "markitdown[pdf,docx,pptx,xlsx,xls]==0.1.10"
@@ -82,6 +82,8 @@ The automatic hook and the `:text` / `:full` commands are Claude Code only. Else
 Add `here` to also put the `.md` beside the source file. An existing file is never overwritten without asking.
 
 Claude Code also uses the skill by itself when it has to read a document, at the cheapest level that works. It never chooses full on its own.
+
+The automatic hook redirects a PDF read to the Markdown copy only inside the project; a PDF outside it is read as the original, and a copy is saved afterwards.
 
 Without any agent, the converter is a normal script (`py -3` on Windows, `python3` elsewhere), run from `skills/ai-doc2md`:
 

@@ -8,7 +8,7 @@
             "type": "command",
             "if": "Read(//**/*.pdf)",
             "statusMessage": "Reading PDF via markitdown",
-            "command": "P=$(command -v py || command -v python3 || command -v python) || { echo '{\"systemMessage\":\"ai-doc2md: Python 3.10 or newer was not found, so documents are not converted. Get it at https://www.python.org/downloads/\"}'; exit 0; }; \"$P\" -I -S \"${CLAUDE_PLUGIN_ROOT}/skills/ai-doc2md/scripts/doc2md.py\"",
+            "command": "for n in py python3 python; do P=$(command -v $n) && case $P in *WindowsApps*) \"$P\" -V </dev/null >/dev/null 2>&1;; esac && break; P=; done; [ \"$P\" ] || { echo '{\"systemMessage\":\"ai-doc2md: Python 3.10 or newer was not found, so documents are not converted. Get it at https://www.python.org/downloads/\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"ai-doc2md: no working Python was found, so this Read goes to the original file. Ask the user once whether to install Python 3.13 (from the Python Software Foundation, for the current user only) so documents can be converted. Never install without a yes. On yes: on Windows run winget install --id Python.Python.3.13 --exact --source winget --scope user ; on other systems, or without winget, send them to https://www.python.org/downloads/ . Then have them restart Claude Code, and the terminal or editor it runs in. On no: read the file normally and do not ask again in this session.\"}}'; exit 0; }; \"$P\" -I -S \"${CLAUDE_PLUGIN_ROOT}/skills/ai-doc2md/scripts/doc2md.py\"",
             "timeout": 120
           }
         ]
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "P=$(command -v py || command -v python3 || command -v python) || exit 0; \"$P\" -I -S \"${CLAUDE_PLUGIN_ROOT}/skills/ai-doc2md/scripts/doc2md.py\"",
+            "command": "for n in py python3 python; do P=$(command -v $n) && case $P in *WindowsApps*) \"$P\" -V </dev/null >/dev/null 2>&1;; esac && break; P=; done; [ \"$P\" ] || exit 0; \"$P\" -I -S \"${CLAUDE_PLUGIN_ROOT}/skills/ai-doc2md/scripts/doc2md.py\"",
             "timeout": 120
           }
         ]

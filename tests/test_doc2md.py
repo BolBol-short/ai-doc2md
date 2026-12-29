@@ -6,6 +6,7 @@ import glob
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -410,6 +411,43 @@ with tempfile.TemporaryDirectory(prefix="doc2md-setup-", ignore_cleanup_errors=T
         subprocess.run = was[1]
         os.chdir(was[0])
     check("--setup runs in its own folder", ran_in and os.path.samefile(ran_in[0], data), ran_in)
+
+# a Python that does not run (the Microsoft Store stubs in WindowsApps) is passed over
+with tempfile.TemporaryDirectory(prefix="doc2md-stub-", ignore_cleanup_errors=True) as tmp:
+    stubs = os.path.join(tmp, "WindowsApps")
+    os.mkdir(stubs)
+    for name in ("python3", "python3.bat"):
+        with open(os.path.join(stubs, name), "w", newline="\n") as f:
+            f.write("@exit /b 49\n" if name.endswith(".bat") else "#!/bin/sh\nexit 49\n")
+        os.chmod(os.path.join(stubs, name), 0o755)
+    r = subprocess.run([sys.executable, "-c", "import runpy, sys; print(runpy.run_path(sys.argv[1])['PYTHON'])", SCRIPT],
+                       capture_output=True, env=dict(os.environ, PATH=stubs), cwd=tmp)
+    check("stub python3 is not put into commands", r.stdout.strip() == b"python", r.stdout + r.stderr)
+
+    git = shutil.which("git")
+    if os.name != "nt":
+        sh = shutil.which("sh")
+    else:  # Git Bash, not the WSL bash.exe in System32
+        core = subprocess.run([git, "--exec-path"], capture_output=True, text=True).stdout.strip() if git else ""
+        sh = os.path.join(core, "..", "..", "..", "bin", "bash.exe")
+    if sh and os.path.isfile(sh):
+        with open(os.path.join(os.path.dirname(SCRIPT), "..", "..", "..", "hooks", "hooks.json")) as f:
+            hooks = json.load(f)["hooks"]
+        nothing = os.path.join(tmp, "empty")
+        os.mkdir(nothing)
+        for label, path in (("only a stub", stubs), ("no python", nothing)):
+            pre, post = (subprocess.run([sh, "-c", hooks[event][0]["hooks"][0]["command"]], input=b"{}",
+                                        capture_output=True, env=dict(os.environ, PATH=path), cwd=tmp)
+                         for event in ("PreToolUse", "PostToolBatch"))
+            try:
+                out = json.loads(pre.stdout)
+                agent = out["hookSpecificOutput"]
+                asks = (agent["hookEventName"] == "PreToolUse" and "permissionDecision" not in agent
+                        and "Ask the user once" in agent["additionalContext"] and "not found" in out["systemMessage"])
+            except (ValueError, KeyError):
+                asks = False
+            check(f"{label}: agent told to ask first, as JSON", pre.returncode == 0 and asks, pre.stdout + pre.stderr)
+            check(f"{label}: PostToolBatch silent", post.returncode == 0 and not post.stdout, post.stdout + post.stderr)
 
 print("FAILED:", failed) if failed else print("all passed")
 sys.exit(bool(failed))
