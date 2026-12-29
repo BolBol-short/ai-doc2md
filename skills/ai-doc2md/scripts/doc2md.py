@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 
 NAME = "ai-doc2md"
 HOME = os.path.expanduser("~")
@@ -409,6 +410,9 @@ def convert(real, source):
             if info["stamped"] and "\nstatus:" not in header:
                 header += (f"warning: little text on scanned page(s) {', '.join(map(str, info['stamped'][:30]))}; "
                            "what the scan shows is not in this text\n")
+            if info["damaged"]:
+                header += (f"warning: numbers on page(s) {', '.join(map(str, info['damaged'][:30]))} are damaged in the "
+                           "text; use the plain text of the page(s) at the end\n")
             if KHMER.search(body):
                 broken = len(BROKEN_KHMER.findall(body))
                 if broken and info["pages"] <= SHORT_PDF and "\nstatus:" not in header:
@@ -520,6 +524,7 @@ def store(real, source, pages, info=None, extra=(), images=None, fresh=False, or
             kinds += ("todo:",)
         keep = [line for line in header.splitlines()
                 if line.startswith(kinds) and (line.startswith("warning:") or not line.startswith(replaced))
+                and not line.startswith("warning: numbers on ")  # every page now comes from raw, which has them right
                 and not (fresh and line.startswith("full-would-add: nothing"))]
         keep += extra
         if pdf:
@@ -759,13 +764,19 @@ def child_convert(source, out):
     with open(source, "rb") as f:
         if ext in (".docx", ".pptx", ".xlsx") and f.read(4) == b"\xd0\xcf\x11\xe0":
             sys.exit("password-protected (encrypted) or old-format Office file")
-    info, fields = {"pages": 0, "empty": []}, {}
+    info, fields, plain = {"pages": 0, "empty": []}, {}, ""
     if ext == ".pdf":
         import pypdfium2
         with pypdfium2.PdfDocument(source) as doc:  # fails on encrypted or corrupt files
-            fields = field_lines(doc)
-            info = page_info(doc)
-    text = with_fields(markdown(source, ext), sum(fields.values(), []))
+            fields, info = field_lines(doc), page_info(doc)
+        text = markdown(source, ext)
+        texts = info.pop("texts")
+        info["damaged"] = damaged_pages(texts, text)
+        plain = "".join(f"\n\nPage {n} again as plain text, because its numbers are damaged above:\n\n{texts[n - 1]}"
+                        for n in info["damaged"])
+    else:
+        text = markdown(source, ext)
+    text = with_fields(text, sum(fields.values(), [])) + plain
     with open(out, "w", encoding="utf-8", errors="replace", newline="\n") as f:
         f.write(text)
     print(json.dumps(info))
@@ -776,9 +787,26 @@ def page_info(doc):
     scan = len("".join("".join(texts).split())) < MIN_CHARS_PER_PAGE * len(texts)  # a stray page number is not text
     stamped = [i + 1 for i, t in enumerate(texts)
                if t.strip() and len("".join(t.split())) < SCAN_TEXT and page_objects(doc[i])["scan"]]
-    return {"pages": len(texts), "empty": [i + 1 for i, t in enumerate(texts) if not t.strip()], "stamped": stamped,
+    return {"texts": [t.replace("\r\n", "\n").replace("\t", " ") for t in texts],
+            "pages": len(texts), "empty": [i + 1 for i, t in enumerate(texts) if not t.strip()], "stamped": stamped,
             "unread": [i + 1 for i, t in enumerate(texts)
                        if scan or not t.strip() or i + 1 in stamped or len(KHMER.findall(t)) >= MIN_KHMER]}
+
+
+def digit_groups(text):
+    """(text with thousands separators and compatible characters made plain, its groups of 2 or more digits)."""
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", unicodedata.normalize("NFKC", re.sub(r"\(cid:\d+\)", " ", text)))
+    return text, set(re.findall(r"\d{2,}", text))
+
+
+def damaged_pages(texts, converted):
+    """Pages with numbers in PDFium's text that are nowhere in the converted text: markitdown writes sideways text
+    backwards, a character a line. Khmer pages are read from images and warned about anyway."""
+    converted, present = digit_groups(converted)
+    joined = re.sub("[ \t]", "", converted)  # PDFium may join what the converted text spaces out on a line
+    return [page for page, text in enumerate(texts, 1) if len(KHMER.findall(text)) < MIN_KHMER and any(
+        n not in joined and not (len(n) > 3 and n[::2] == n[1::2] and n[::2] in joined)  # PDFium doubles fake bold
+        for n in digit_groups(text)[1] - present)]
 
 
 def page_objects(page):
@@ -804,6 +832,7 @@ def child_pages(source, skip):
     with pypdfium2.PdfDocument(source) as doc, tempfile.TemporaryDirectory() as tmp:
         fields = field_lines(doc)
         info = page_info(doc)
+        texts = info.pop("texts")
         info["raw"], info["objects"] = {}, {}
         for i in range(len(doc)):
             info["objects"][i + 1] = page_objects(doc[i])
@@ -817,6 +846,9 @@ def child_pages(source, skip):
                     single.import_pages(doc, [i])
                     single.save(one)
                 info["raw"][i + 1] = markdown(one, ".pdf")
+        for n in damaged_pages(texts, "\n".join(info["raw"].values())):
+            if n in info["raw"]:  # not a page of `skip`
+                info["raw"][n] = texts[n - 1]
         for n in info["raw"]:
             info["raw"][n] = with_fields(info["raw"][n], fields.get(n))
     print(json.dumps(info))

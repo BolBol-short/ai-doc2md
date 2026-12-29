@@ -179,6 +179,18 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     for leftover in glob.glob(os.path.join(out, "*")):
         os.remove(leftover)
 
+    side = os.path.join(project, "side.pdf")
+    pdf(side, ["A page whose side column has enough words on it to count) Tj ET "
+               "BT /F1 12 Tf 0 1 -1 0 300 200 Tm (Total 1500 USD Ref 20260412"])
+    rc, log = run("plan", side)
+    text = read(log.split("DONE ")[1].splitlines()[0]) if rc == 0 else log
+    check("damaged numbers need no AI: plan takes PDFium's text", "no page needs reading" in log
+          and "Ref 20260412" in text and "warning: numbers" not in text, log + text)
+    rc, log = run("plan", side, "--level", "full")
+    answer(state()["parts"][0], "Total 1500 USD")
+    rc, log = run("join", side)
+    check("the number check compares with PDFium's text", "numbers missing: page 1: 20260412" in log, log)
+
     target = os.path.join(project, "plain.md")
     check("here copies beside the source", run("here", plain)[0] == 0 and read(target).split("\n---\n")[1] == read(md).split("\n---\n")[1])
     head = read(target).split("\n---\n")[0]

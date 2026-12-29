@@ -531,6 +531,32 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
             pngs.append(f.read())
     check("--render draws form values", pngs[0] != pngs[1])
 
+    side = os.path.join(project, "side.pdf")
+    sideways = ") Tj ET BT /F1 12 Tf 0 1 -1 0 300 200 Tm (Total 1500 USD Ref 20260412"
+    pdfn(side, ["An ordinary page with enough words on it, 1,250,000 riel on 12/03/2026, item 4821.",
+                "A page whose side column has enough words on it to count" + sideways])
+    head, body = body_of(run(side)[1].strip())
+    check("numbers lost by the conversion: said, and the page repeated as plain text", "todo:" not in head
+          and "warning: numbers on page(s) 2 are damaged in the text; use the plain text of the page(s) at the end" in head
+          and "Total 1500 USD Ref 20260412" in body.partition("Page 2 again as plain text")[2], head + body)
+    head, body = body_of(store(side, "=== page 1 ===\nPage one read by a model.")[1].strip())
+    check("after a store that page is PDFium's text and not called damaged", "warning: numbers" not in head
+          and "Total 1500 USD Ref 20260412" in body and "again as plain text" not in body, head + body)
+    bold = os.path.join(project, "bold.pdf")
+    pdfn(bold, ["A page with a heading drawn twice to look bold, more than enough words) Tj ET "
+                "BT /F1 11 Tf 40 700 Td (Total 48250) Tj ET BT /F1 11 Tf 40.3 700 Td (Total 48250"])
+    head = body_of(run(bold)[1].strip())[0]
+    check("text drawn twice for bold is not called damaged", "warning:" not in head, head)
+    longside = os.path.join(project, "longside.pdf")
+    pdfn(longside, ["A side column page with enough words on it to count" + sideways]
+         + [f"Long document page {i} with more than enough words on it to count." for i in range(2, 103)])
+    head, body = body_of(run(longside)[1].strip())
+    check("damage found in a PDF over 100 pages", "warning: numbers on page(s) 1 are" in head
+          and "Ref 20260412" in body.partition("Page 1 again as plain text")[2], head)
+    head, body = body_of(store(longside, "=== page 2 ===\nRead by a model.")[1].strip())
+    check("and its page is right after a store", "Ref 20260412" in body and "warning: numbers" not in head, head)
+    run("--forget", longside)
+
     rules(deny=["Read(**/*.pdf)"])
     check("--store respects Read deny rules", store(scan2, "=== page 1 ===\nx")[0] != 0)
     secret = os.path.join(outside, "secret.txt")

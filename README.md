@@ -129,6 +129,7 @@ Each sub-agent also costs its own system prompt, so one page costs much more tha
 
 - Text extracted from a Khmer PDF is often wrong. Those pages are read from images, and a model's reading is not exact either: names of people and places read from an image may be off by a letter.
 - A scan has no extracted text, so its numbers cannot be checked by script.
+- A PDF page whose numbers the conversion damaged is repeated as plain text. Single digits, numbers that also stand elsewhere in the file and Khmer pages are not caught by this check.
 - Values read from a chart are approximate and marked `~`.
 - Values of PDF form fields and notes are listed after the text under the field's name, not beside their printed labels. XFA-only forms are not read.
 - Excel files give the last saved formula results. Word headers, footers and comments are left out.
