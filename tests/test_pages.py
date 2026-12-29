@@ -136,6 +136,13 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     answer(parts[-1], "Page {n} carries words.")
     rc, log = run("join", long)
     check("31 pages all present", "pages: 31, all present" in log, log)
+    run("plan", long, "--level", "full", "--pages", "all", "--yes")
+    for part in state()["parts"]:
+        answer(part, "every number dropped")
+    rc, log = run("join", long)
+    head = read(log.split("DONE ")[1].splitlines()[0]).split("\n---\n")[0]
+    check("the header says how many pages with lost numbers it leaves out", "page 31: 31" in log
+          and "page 20: 20; and 11 more page(s)\n" in head, head)
 
     def saved_during(where, command, path):
         """pages.py with the document saved again just as doc2md's `where` is called."""

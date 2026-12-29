@@ -428,7 +428,8 @@ def join(args):
             extra.append("full-would-add: nothing, this is a full copy")
         extra.append(f"level: {level}")
     if lost:
-        extra.append("warning: numbers in the extracted text that are not in this copy: " + "; ".join(lost[:20]))
+        more = f"; and {len(lost) - 20} more page(s)" if len(lost) > 20 else ""
+        extra.append("warning: numbers in the extracted text that are not in this copy: " + "; ".join(lost[:20]) + more)
     if doubts:
         extra.append(f"warning: {doubts} place(s) marked [?] could not be read for certain")
     if names:
