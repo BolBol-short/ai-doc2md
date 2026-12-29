@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -117,6 +118,63 @@ def docx(path, text):
         z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                    f'<Relationship Id="r1" Type="{rel}" Target="word/document.xml"/></Relationships>')
         z.writestr("word/document.xml", f'<w:document xmlns:w="{w}"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>')
+
+
+def xlsx(path, sheets):
+    """{sheet name: rows}. A cell is a str, int, float, bool or None, ("e", error), ("f", formula) or ("d", serial number)."""
+    ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+    def cell(ref, value):
+        if value is None:
+            return ""
+        kind, value = value if isinstance(value, tuple) else (type(value).__name__, value)
+        if kind == "str":
+            return f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{value}</t></is></c>'
+        attrs, tag = {"bool": (' t="b"', "v"), "e": (' t="e"', "v"), "f": ("", "f"), "d": (' s="1"', "v")}.get(kind, ("", "v"))
+        return f'<c r="{ref}"{attrs}><{tag}>{int(value) if kind == "bool" else value}</{tag}></c>'
+
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>')
+        z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   f'<Relationship Id="r1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr("xl/workbook.xml", f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets>' + "".join(
+            f'<sheet name="{name}" sheetId="{i}" r:id="r{i}"' + (' state="hidden"' if name == "hid" else "") + "/>"
+            for i, name in enumerate(sheets, 1)) + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   + "".join(f'<Relationship Id="r{i}" Type="{rel}/worksheet" Target="worksheets/s{i}.xml"/>'
+                             for i in range(1, len(sheets) + 1))
+                   + f'<Relationship Id="st" Type="{rel}/styles" Target="styles.xml"/></Relationships>')
+        z.writestr("xl/styles.xml", f'<styleSheet xmlns="{ns}"><cellXfs><xf numFmtId="0"/><xf numFmtId="22"/></cellXfs></styleSheet>')
+        for i, rows in enumerate(sheets.values(), 1):
+            data = "".join(f'<row r="{r}">' + "".join(cell(f"{chr(65 + c)}{r}", v) for c, v in enumerate(row)) + "</row>"
+                           for r, row in enumerate(rows, 1))
+            # showZeroes: a misspelling some programs write, which openpyxl alone rejects
+            z.writestr(f"xl/worksheets/s{i}.xml", f'<worksheet xmlns="{ns}"><sheetViews><sheetView workbookViewId="0" '
+                       f'showZeroes="1"/></sheetViews><sheetData>{data}</sheetData></worksheet>')
+
+
+def xls(path, rows):
+    """A one-sheet BIFF2 file, the oldest .xls xlrd reads. A cell is a str, float, bool, None or ("e", error code)."""
+    def record(kind, data):
+        return struct.pack("<HH", kind, len(data)) + data
+
+    out = record(0x0009, struct.pack("<HH", 2, 0x10))
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            at = struct.pack("<HH3x", r, c)
+            if isinstance(value, bool):
+                out += record(0x0005, at + bytes([value, 0]))
+            elif isinstance(value, tuple):
+                out += record(0x0005, at + bytes([value[1], 1]))
+            elif isinstance(value, str):
+                out += record(0x0004, at + bytes([len(value)]) + value.encode("latin-1"))
+            elif value is not None:
+                out += record(0x0003, at + struct.pack("<d", value))
+    with open(path, "wb") as f:
+        f.write(out + record(0x000A, b""))
 
 
 with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=True) as tmp:
@@ -291,6 +349,54 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     rc, out, err = run(payload={"hook_event_name": "PostToolBatch", "cwd": project, "tool_calls": [
         {"tool_name": "Read", "tool_input": {"file_path": farscan}, "tool_response": [{"type": "text", "text": "PDF file read: x"}]}]})
     check("allowed outside scan: told the reading route", "pages.py" in out and "for other agents" not in out, out + err)
+
+    def body(path):
+        rc, out, err = run(path)
+        if rc:
+            return err
+        with open(out.strip(), encoding="utf-8") as f:
+            return f.read().split("\n---\n\n", 1)[1]
+
+    book = os.path.join(project, "money.xlsx")
+    xlsx(book, {"Money": [["name", "account", 2024, 2024, None, "a|b"],
+                          ["007", 1000200030004, 12345678.25, 1.5, "NA", "N/A"],
+                          ["None", None, 0.000012345, 3.0, "null", "two\nlines"],
+                          [True, ("e", "#DIV/0!"), ("f", "A1+1"), ("d", 46024), ("d", 46024.5732638889), 0.1 + 0.2]],
+                "hid": [[], ["after a blank row", 9007199254740991]], "empty": []})
+    got, want = body(book), """## Money
+| name | account | 2024 | 2024 |  | a\\|b |
+| --- | --- | --- | --- | --- | --- |
+| 007 | 1000200030004 | 12345678.25 | 1.5 | NA | N/A |
+| None | NaN | 0.000012345 | 3 | null | two lines |
+| TRUE | #DIV/0! | NaN | 2026-01-02 | 2026-01-02 13:45:30 | 0.3 |
+
+## hid
+| after a blank row | 9007199254740991 |
+| --- | --- |
+
+## empty"""
+    check("xlsx: values as Excel stores them", got.strip() == want, got)
+    old_book = os.path.join(project, "old.xls")
+    xls(old_book, [["id", "qty", "ok", "err"], ["007", 1000200030004.0, True, ("e", 0x2A)], ["NA", 0.000012345, None, 1.5]])
+    got = body(old_book)
+    check("xls: values as Excel stores them", got.strip().split("\n")[1:] == [
+        "| id | qty | ok | err |", "| --- | --- | --- | --- |", "| 007 | 1000200030004 | TRUE | #N/A |",
+        "| NA | 0.000012345 | NaN | 1.5 |"], got)
+    for name, data, why in (("broken.xlsx", b"PK\x03\x04 junk", "not a zip file"), ("broken.xls", b"junk" * 9, "corrupt file"),
+                            ("locked.xlsx", b"\xd0\xcf\x11\xe0" + b"0" * 99, "password-protected")):
+        with open(os.path.join(project, name), "wb") as f:
+            f.write(data)
+        got = body(os.path.join(project, name))
+        check(f"{name}: says why", "conversion failed" in got and why in got, got)
+    shutil.copy(book, os.path.join(project, "renamed.xls"))
+    got = body(os.path.join(project, "renamed.xls"))
+    check("an .xlsx named .xls: says why", "xlsx file; not supported" in got, got)
+    bomb = os.path.join(project, "bomb.xlsx")
+    with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z, z.open("xl/workbook.xml", "w") as f:
+        for _ in range(300):
+            f.write(bytes(1 << 20))
+    got = body(bomb)
+    check("zip bomb refused", "unpacks to" in got, got)
 
     secret = os.path.join(project, "secret", "plan.docx")
     os.makedirs(os.path.dirname(secret))

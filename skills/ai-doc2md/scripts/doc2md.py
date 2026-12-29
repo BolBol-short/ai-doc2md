@@ -15,6 +15,8 @@
 markitdown lives in its own uv tool environment; only the child process imports it.
 """
 import contextlib
+import datetime
+import decimal
 import hashlib
 import json
 import os
@@ -87,6 +89,7 @@ BROKEN_KHMER = re.compile("(?<![\u1780-\u17d3\u17dd])[\u17b6-\u17d3]|\u17d2(?![\
 GARBLED = re.compile("\\(cid:\\d+\\)|\ufffd")  # what extraction leaves for a glyph it cannot decode
 MIN_GARBLED = 5  # fewer are usually bullets or ornaments
 FIELDS = "Form fields and notes stored in the PDF, not in the page text:"
+MAX_UNPACKED = 256 * 1024 * 1024  # bytes of an Office file once unzipped
 
 
 class Skip(Exception):
@@ -860,7 +863,92 @@ def child_pages(source, skip):
     print(json.dumps(info))
 
 
+def check_unpacked(source):
+    """A small zip can unpack to gigabytes: refuse it before anything reads it."""
+    import zipfile
+    with zipfile.ZipFile(source) as z:
+        if sum(member.file_size for member in z.infolist()) > MAX_UNPACKED:
+            sys.exit(f"the file unpacks to over {MAX_UNPACKED >> 20} MB")
+
+
+def xlsx_sheets(source):
+    import openpyxl
+    from openpyxl.worksheet.views import SheetView
+    init = SheetView.__init__  # some programs write showZeroes, which openpyxl rejects
+    SheetView.__init__ = lambda self, *args, showZeroes=None, **kwargs: init(self, *args, **kwargs)
+    check_unpacked(source)
+    book = openpyxl.load_workbook(source, read_only=True, data_only=True, keep_links=False)
+    for sheet in book.worksheets:
+        sheet.reset_dimensions()  # the size a file declares can be wrong
+        yield sheet.title, sheet.iter_rows(values_only=True)
+
+
+def xls_sheets(source):
+    import xlrd
+
+    def value(cell, datemode):
+        if cell.ctype == xlrd.XL_CELL_DATE:
+            try:
+                when = xlrd.xldate_as_datetime(cell.value, datemode)
+            except (ValueError, OverflowError, xlrd.XLDateError):
+                return cell.value
+            return when.time() if cell.value < 1 else when
+        if cell.ctype == xlrd.XL_CELL_BOOLEAN:
+            return bool(cell.value)
+        if cell.ctype == xlrd.XL_CELL_ERROR:
+            return xlrd.error_text_from_code.get(cell.value, "#ERROR")
+        return cell.value
+
+    book = xlrd.open_workbook(source, logfile=sys.stderr)
+    for sheet in book.sheets():
+        yield sheet.name, ([value(c, book.datemode) for c in sheet.row(i)] for i in range(sheet.nrows))
+
+
+def cell_text(value):
+    """A cell as Excel stores it. NaN: a blank cell, or a formula that was never calculated."""
+    if value is None or value == "":
+        return "NaN"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, float):
+        text = format(value, ".15g")  # Excel's own precision
+        return format(decimal.Decimal(text), "f") if 1e-10 <= abs(value) < 1e21 else text
+    if isinstance(value, datetime.datetime) and value.time() == datetime.time():
+        value = value.date()
+    return " ".join(str(value).splitlines()).replace("|", "\\|")
+
+
+def sheets_markdown(source, ext):
+    """One table a sheet, the first row as its header. Not markitdown: it reads sheets through pandas, which
+    rounds long numbers and turns texts such as 007 or NA into other values."""
+    out = []
+    try:
+        for name, rows in (xlsx_sheets if ext == ".xlsx" else xls_sheets)(source):
+            table = []
+            for row in rows:
+                row = list(row)
+                while row and row[-1] in (None, ""):
+                    row.pop()
+                table.append(row)
+            while table and not table[-1]:
+                table.pop()
+            table = table[next((i for i, row in enumerate(table) if row), 0):]
+            out.append(f"## {name}")
+            width = max(map(len, table), default=0)
+            for i, row in enumerate(table):
+                row += [None] * (width - len(row))
+                out.append(f"| {' | '.join('' if not i and v in (None, '') else cell_text(v) for v in row)} |")
+                if not i:
+                    out.append("|" + " --- |" * width)
+            out.append("")
+    except ImportError as e:
+        sys.exit(f"{e}; reading {ext} needs: {PACKAGE}")
+    return "\n".join(out).strip()
+
+
 def markdown(source, ext):
+    if ext in (".xlsx", ".xls"):
+        return sheets_markdown(source, ext)
     from markitdown import MarkItDown, converters
     # only the converter for this extension: no plain-text or zip fallback for a broken file
     md = MarkItDown(enable_builtins=False, enable_plugins=False)

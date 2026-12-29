@@ -6,7 +6,7 @@ It is a Claude Code plugin and an [Agent Skill](https://agentskills.io) that use
 
 ## What it does
 
-- Converts `.pdf`, `.docx`, `.pptx`, `.xlsx` and `.xls` to Markdown with markitdown.
+- Converts `.pdf`, `.docx`, `.pptx`, `.xlsx` and `.xls` to Markdown with markitdown. Excel sheets are read with the openpyxl and xlrd it installs, so long numbers and texts such as `007` or `NA` stay as they are.
 - Finds the pages that need a model: scans, damaged text, Khmer.
 - Has sub-agents read those pages, so page images stay out of your main conversation.
 - Checks by script that no page is missing, and reports any number in a page's extracted text (digit groups such as `4821` or `12/03/2026`) that is no longer on that page after a model read it. Signs, `%`, units, how often or where a number stands, and numbers a model added are not checked; a scan has nothing to compare with. Models are told to mark uncertain words `[?]`.
@@ -132,7 +132,7 @@ Each sub-agent also costs its own system prompt, so one page costs much more tha
 - A PDF page whose numbers the conversion damaged is repeated as plain text. Single digits, numbers that also stand elsewhere in the file and Khmer pages are not caught by this check.
 - Values read from a chart are approximate and marked `~`.
 - Values of PDF form fields and notes are listed after the text under the field's name, not beside their printed labels. XFA-only forms are not read.
-- Excel files give the last saved formula results. Word headers, footers and comments are left out.
+- Excel files give stored values and last saved formula results, not what the cell format shows (25% is `0.25`, 501 shown as `00501` is `501`). Word headers, footers and comments are left out.
 - Word and PowerPoint page view needs Office on Windows; without it you get the text only. Files that declare an outside link (other than a hyperlink), embed an altChunk (HTML and the like), or cannot be checked are not opened in Office. Field codes such as `INCLUDEPICTURE` are not checked, so this does not rule out every outside fetch.
 - PDFs over 100 pages use plain text extraction (no Markdown tables) for pages a model does not read.
 - Khmer in old non-Unicode fonts (Limon and similar) is not detected; ask for those pages to be read.
