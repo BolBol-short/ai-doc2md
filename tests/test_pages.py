@@ -177,9 +177,30 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
                        ("word/body.bin", f'<w:document xmlns:w="{w}"><w:body><w:altChunk/></w:body></w:document>'.encode("utf-16")),
                        ("word/document.xml", f'<w:document xmlns:w="{w}"/>')):
         with zipfile.ZipFile(chunk, "w") as z:
+            z.writestr("[Content_Types].xml", "<Types/>")
             z.writestr(name, data)
         found.append(pages.external_links(chunk))
     check("altChunk is not opened in Office (relationship or element); a plain file is", found == [True, True, False], found)
+    odf = os.path.join(project, "odf.docx")  # OpenDocument has no .rels to declare its outside picture
+    with zipfile.ZipFile(odf, "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        z.writestr("content.xml", '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+                   'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">'
+                   '<draw:image xlink:href="http://example.invalid/x.png"/></office:document-content>')
+        z.writestr("META-INF/manifest.xml", "<manifest/>")
+    found = [pages.external_links(odf)]
+    with zipfile.ZipFile(odf, "a") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+    found.append(pages.external_links(odf))
+    with zipfile.ZipFile(odf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("/Meta-Inf\\Manifest.xml", "<manifest/>")
+    found.append(pages.external_links(odf))
+    check("an OpenDocument package named .docx is not opened in Office, also with OOXML parts", found == [True] * 3, found)
+    docs = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT)))), "benchmark", "documents")
+    if os.path.isdir(docs):  # not part of an installed copy
+        found = [pages.external_links(os.path.join(docs, f)) for f in ("handbook-update.docx", "harvest-briefing.pptx")]
+        check("real .docx and .pptx files are still opened", found == [False, False], found)
     with open(os.path.join(os.path.dirname(os.path.dirname(SCRIPT)), "SKILL.md"), encoding="utf-8") as f:
         rule = next(line for line in f if line.startswith("- Khmer:"))
     check("prompt: nothing is added to the Khmer line", "Arabic digits go in the English only" in rule

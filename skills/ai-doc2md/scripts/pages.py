@@ -76,12 +76,16 @@ def external_links(real):
     """Outside links (template, picture, object) that Word / PowerPoint would fetch on opening, or an altChunk
     (embedded HTML and the like, whose own outside pictures Word fetches without declaring them).
 
-    Also True when that cannot be told. Field codes (INCLUDEPICTURE and the like) are not read."""
+    Also True when that cannot be told, as for a zip that is not plainly Office Open XML (OpenDocument renamed to
+    .docx declares no links). Field codes (INCLUDEPICTURE and the like) are not read."""
     try:
         with open(real, "rb") as f:
             if f.read(4) != b"PK\x03\x04":  # Office goes by content: RTF with a zip appended opens as RTF
                 return True
         with zipfile.ZipFile(real) as z:
+            names = {n.replace("\\", "/").lstrip("/").lower() for n in z.namelist()}
+            if "[content_types].xml" not in names or names & {"mimetype", "meta-inf/manifest.xml"}:
+                return True
             for part in z.infolist():
                 # any part, whatever its name: Word goes by content types (UTF-8 or UTF-16)
                 if mentions(z, part, (b"altChunk", "altChunk".encode("utf-16-le"))):
