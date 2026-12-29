@@ -242,6 +242,19 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     log = run("join", wages)[1]
     check("a field value the reading lost is still reported", "numbers missing: page 1: 6100;" in log, log)
 
+    form_pdf(wages, "7200")
+    run("plan", wages)
+    answer(state()["parts"][0], "Wages: 7200")
+    plan_file = glob.glob(os.path.join(out, "wages-*.plan.json"))[0]
+    for number in (None, 0):
+        changed = {k: v for k, v in dict(state(), converter=number).items() if v is not None}
+        with open(plan_file, "w", encoding="utf-8") as f:
+            json.dump(changed, f)
+        rc, log = run("join", wages)
+        check(f"a plan of another version ({number}) is not joined", rc == 1 and "run plan again" in log, log)
+    run("plan", wages)
+    answer(state()["parts"][0], "Wages: 7200")
+    check("planned again, it joins", run("join", wages)[0] == 0)
 
     target = os.path.join(project, "plain.md")
     check("here copies beside the source", run("here", plain)[0] == 0 and read(target).split("\n---\n")[1] == read(md).split("\n---\n")[1])

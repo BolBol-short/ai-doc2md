@@ -350,7 +350,8 @@ def plan(args):
     state = {"level": args.level, "work": work, "required": required, "parts": [], "count": count,
              "raw": {n: u["text"] for n, u in enumerate(units, 1)}, "pictures": [u["pictures"] for u in units],
              "worth": worth_full(found), "reference": reference, "export": pdf if pdf and pdf != real else None,
-             "images": bool(pdf), "unread": info["unread"] if info and ext == ".pdf" else []}
+             "images": bool(pdf), "unread": info["unread"] if info and ext == ".pdf" else [],
+             "converter": d.CONVERTER}
     for i, pages in enumerate(parts, 1):
         source = os.path.join(d.CACHE, f"{name}.in{i:02}.txt")
         target = os.path.join(out_dir, f"{name}.out{i:02}.md")
@@ -405,6 +406,8 @@ def join(args):
         raise d.Skip("no plan for this file content in that folder (run plan; the file may have changed)")
     with open(plan_file, encoding="utf-8") as f:
         state = json.load(f)
+    if state.get("converter") != d.CONVERTER:  # its page texts may lack what this version extracts
+        raise d.Skip("the plan was made by another version of ai-doc2md; run plan again")
     done, failed = {}, []
     for i, part in enumerate(state["parts"], 1):
         got, twice = {}, []
