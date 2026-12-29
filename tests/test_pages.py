@@ -137,6 +137,35 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     rc, log = run("join", long)
     check("31 pages all present", "pages: 31, all present" in log, log)
 
+    def saved_during(where, command, path):
+        """pages.py with the document saved again just as doc2md's `where` is called."""
+        code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import pages\n"
+                "where, target = sys.argv.pop(1), sys.argv[2]; real = getattr(pages.d, where)\n"
+                "def save(*a, **k):\n"
+                "    open(target, 'ab').write(b'% saved again\\n')\n"
+                "    return real(*a, **k)\n"
+                "setattr(pages.d, where, save); pages.main()")
+        r = subprocess.run([sys.executable, "-c", code, os.path.dirname(SCRIPT), where, command, path, "--out", out],
+                           capture_output=True, env=env, cwd=project, timeout=200)
+        return r.returncode, r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+
+    def copies():
+        return glob.glob(os.path.join(cache, "saved-*[0-9a-f].md"))
+
+    saved = os.path.join(project, "saved.pdf")
+    pdf(saved, [""])
+    rc, log = saved_during("child", "plan", saved)
+    check("saved while planning: refused, no plan", rc == 1 and "changed during conversion" in log
+          and not glob.glob(os.path.join(out, "saved-*")), log + str(os.listdir(out)))
+    pdf(saved, [""])
+    run("plan", saved)
+    answer(state()["parts"][0])
+    rc, log = saved_during("store", "join", saved)
+    check("saved while joining: the pages are not put into another version's copy", rc == 1
+          and "changed during conversion" in log and not any("Recovered" in read(c) for c in copies()), log)
+    for leftover in glob.glob(os.path.join(out, "*")):
+        os.remove(leftover)
+
     target = os.path.join(project, "plain.md")
     check("here copies beside the source", run("here", plain)[0] == 0 and read(target).split("\n---\n")[1] == read(md).split("\n---\n")[1])
     head = read(target).split("\n---\n")[0]

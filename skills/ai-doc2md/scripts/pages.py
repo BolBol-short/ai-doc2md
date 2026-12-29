@@ -265,6 +265,7 @@ def render(pdf, prefix, pages, small):
 def plan(args):
     full, real = source_of(args.file)
     ext = os.path.splitext(real)[1].lower()
+    before = d.version_of(real)
     name = d.cache_name(real)
     if args.level == "full" and ext in (".xlsx", ".xls"):
         args.level = "text"
@@ -335,6 +336,7 @@ def plan(args):
     if pdf:
         scans = {n for n, u in enumerate(units, 1) if u["scan"] or n in found["no text"]}
         images = render(pdf, os.path.join(d.CACHE, name), work, set(range(1, count + 1)) - scans)
+    d.unchanged(real, before)
     state = {"level": args.level, "work": work, "required": required, "parts": [], "count": count,
              "raw": {n: u["text"] for n, u in enumerate(units, 1)}, "pictures": [u["pictures"] for u in units],
              "worth": worth_full(found), "reference": reference, "export": pdf if pdf and pdf != real else None,
@@ -378,6 +380,7 @@ def numbers(text):
 
 def join(args):
     full, real = source_of(args.file)
+    before = d.version_of(real)
     name = d.cache_name(real)
     out_dir = os.path.abspath(args.out)
     plan_file = os.path.join(out_dir, name + ".plan.json")
@@ -442,7 +445,8 @@ def join(args):
     # an Office copy is rebuilt only when every page was read again; otherwise the earlier ones stay
     fresh = complete and level == "full" if pdf else len(done) == state["count"]
     images = state["images"] if done or not other else not state["images"]  # nothing read: keep the old label
-    path = d.store(real, full, pages, info, extra, images=images, fresh=fresh, original=original, by=args.by)
+    path = d.store(real, full, pages, info, extra, images=images, fresh=fresh, original=original, by=args.by,
+                   before=before)
     for leftover in [plan_file, state["reference"], state["export"]] + [p[k] for p in state["parts"] for k in ("input", "output")]:
         ours = leftover and os.path.dirname(os.path.realpath(leftover)) in map(os.path.realpath, (d.CACHE, out_dir))
         if ours and os.path.exists(leftover):

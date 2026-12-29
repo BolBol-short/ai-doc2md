@@ -146,6 +146,42 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     rc, out, err = run("--forget", report)
     check("--forget removes current and older copies", rc == 0 and not cached(), out + err + str(cached()))
 
+    # a save between the hash and the conversion must not put the new text under the old content's key
+    saved = os.path.join(project, "saved.pdf")
+    pdf(saved, "Version one of the price list says 1000, with enough words to count.")
+    english = os.path.join(tmp, "saved.md")
+    with open(english, "w", encoding="utf-8") as f:
+        f.write("=== page 1 ===\nA reading of version one.")
+
+    def saved_during(kind, *args, payload=None):
+        """Run the script, with the document saved again just as the child `kind` starts."""
+        code = ("import importlib.util as u, sys\n"
+                "s = u.spec_from_file_location('doc2md', sys.argv.pop(1)); d = u.module_from_spec(s); s.loader.exec_module(d)\n"
+                "kind, target, child = sys.argv.pop(1), sys.argv.pop(1), d.child\n"
+                "def save(*a):\n"
+                "    if a[0] == kind:\n"
+                "        open(target, 'ab').write(b'% saved again\\n')\n"
+                "    return child(*a)\n"
+                "d.child = save; d.main()")
+        r = subprocess.run([sys.executable, "-c", code, SCRIPT, kind, saved, *args], capture_output=True, env=env, cwd=project,
+                           input=json.dumps(payload).encode() if payload else b"", timeout=200)
+        return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+
+    def copies():
+        return glob.glob(os.path.join(cache, "saved-*.md"))
+
+    rc, out, err = saved_during("--child", saved)
+    check("saved while converting: refused, nothing cached", rc == 1 and "changed during conversion" in err
+          and not copies() and not glob.glob(os.path.join(cache, "*.tmp")), out + err + str(copies()))
+    rc, out, err = saved_during("--child", payload={"hook_event_name": "PreToolUse", "tool_name": "Read", "cwd": project,
+                                                   "tool_input": {"file_path": saved}})
+    check("saved while converting: the hook leaves the Read alone and says why",
+          rc == 0 and "changed during conversion" in out and "updatedInput" not in out and not copies(), out + err)
+    rc, out, err = saved_during("--child-pages", "--store", saved, english)
+    check("saved while storing: the reading is not put into the old copy", rc == 1 and "changed during conversion" in err
+          and copies() and not any("A reading of" in open(c, encoding="utf-8").read() for c in copies()), out + err)
+    run("--forget", saved)
+
     scan = os.path.join(project, "scan.pdf")
     pdf(scan, "x")
     for attempt in ("first", "cached"):
