@@ -760,7 +760,8 @@ def main():
         if save:
             pages, marked = read_pages(real.lower().endswith(".pdf"), args[2])
             print(store(real, full, pages, by=" ".join(args[3:]).strip() or "an AI model",
-                        fresh=not marked, partial=marked))  # unmarked: an Office file's whole text (a PDF needs markers)
+                        # unmarked: an Office file's whole text (a PDF needs markers), so `pages plan` has nothing left to do
+                        extra=() if marked else ("level: text",), fresh=not marked, partial=marked))
         elif render:
             if not real.lower().endswith(".pdf"):
                 raise Skip("--render is for PDF only")

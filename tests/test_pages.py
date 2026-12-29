@@ -282,6 +282,15 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     check("the rest read: todo gone, copy complete", left == [1, 3] and "todo:" not in head and "\nlevel: text" in head,
           str(left) + head)
 
+    whole = os.path.join(project, "whole.docx")
+    paragraphs(whole, ["ព្រះរាជាណាចក្រកម្ពុជា " * 180] * 3)
+    english = os.path.join(tmp, "english.md")
+    with open(english, "w", encoding="utf-8") as f:
+        f.write("The whole file in English.")
+    doc2md("--store", whole, english)
+    rc, log = run("plan", whole)
+    check("a whole Office text stored by hand is not planned again", rc == 0 and "already in the cache" in log, log)
+
     pending = os.path.join(project, "pending.pdf")
     pdf(pending, [""])
     run("plan", pending)
