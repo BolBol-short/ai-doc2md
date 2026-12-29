@@ -28,6 +28,8 @@ PART = re.compile(r"^<!-- page (\d+) -->[ \t]*$", re.M)  # what a sub-agent writ
 PLACEHOLDER = re.compile(r"^\[picture on \w+ \d+, not described\]$", re.M)
 PICTURE = re.compile(r"!\[[^\]]*\]\([^)]*\)")  # markitdown's own picture syntax for Office files
 KHMER_DIGITS = str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")
+# 1,234,567 but not 0,125 (a decimal comma) or 5,100,2000 (a list)
+THOUSANDS = re.compile(r"(?<!\d)(?<!\d,)[1-9]\d{0,2}(?:,\d{3})+(?!,?\d)")
 
 
 def slashed(path):
@@ -375,7 +377,7 @@ def numbers(text):
     """The set of digit groups (4821, 12/03/2026). join() reports those of a page's extracted text that its AI
     reading lacks; signs, %, units, counts, places and added numbers are not compared."""
     text = re.sub(r"\(cid:\d+\)|!\[[^\]]*\]\([^)]*\)|<!--.*?-->", " ", text.translate(KHMER_DIGITS), flags=re.S)
-    return set(re.findall(r"\d+(?:[.:/-]\d+)*", re.sub(r"(?<=\d),(?=\d{3})", "", text)))
+    return set(re.findall(r"\d+(?:[.:/-]\d+)*", THOUSANDS.sub(lambda m: m[0].replace(",", ""), text)))
 
 
 def join(args):

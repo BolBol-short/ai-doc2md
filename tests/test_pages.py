@@ -237,6 +237,11 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
           and "The Khmer line stays exactly as written in the image: never add Arabic digits" in rule
           and "After Khmer digits" not in rule, rule)
     check("numbers: Khmer digits and thousands commas", pages.numbers("១៥ មេសា 1,100") == {"15", "1100"})
+    check("numbers: only a thousands form loses its commas",
+          pages.numbers("0,125 mg, 12,345.67 and ១,២៣៤,៥៦៧") == {"0", "125", "12345.67", "1234567"}
+          and pages.numbers("5,100,2000 05,100 1234,567") == {"5", "100", "2000", "05", "1234", "567"}
+          and pages.numbers("lots 5,100,200.") == {"5100200"} and pages.numbers("0,125 mg") - pages.numbers("0125 mg"),
+          [pages.numbers(t) for t in ("0,125 mg, 12,345.67", "5,100,2000 05,100 1234,567")])
 
     os.remove(os.path.join(home, ".claude", "settings.json"))
     def doc2md(*args):
