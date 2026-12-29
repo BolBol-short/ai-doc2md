@@ -402,7 +402,7 @@ def convert(real, source):
         header = line + f"converted: {time.strftime('%Y-%m-%d %H:%M')}\n"
         if real.lower().endswith(".pdf"):
             header += (f'original: {COMMAND} --render {quoted(source)} 1-3 makes PNGs of pages to look at '
-                       "(10 at most a call)\n")
+                       "(10 at most a call); pictures and charts are not in the extracted text\n")
             if len("".join(body.partition(FIELDS)[0].split())) < MIN_CHARS_PER_PAGE * info["pages"]:
                 header += "status: next to no text (scan or image-only); look at the pages\n"
             elif info["empty"]:
@@ -810,10 +810,12 @@ def damaged_pages(texts, converted):
 
 
 def page_objects(page):
-    """What is drawn on a page: pictures (bullets and logos aside), a page-sized image, path objects."""
+    """What is drawn on a page: pictures (bullets and logos aside), a scan (images that together cover the page,
+    whole or cut into strips), path objects."""
     import pypdfium2.raw as raw
     width, height = page.get_size()
     found = {"pictures": 0, "scan": False, "drawings": 0}
+    covered, strips = 0, 0
     for obj in page.get_objects():
         if obj.type == raw.FPDF_PAGEOBJ_PATH:
             found["drawings"] += 1
@@ -821,7 +823,11 @@ def page_objects(page):
             left, bottom, right, top = obj.get_bounds()
             share = (right - left) * (top - bottom) / (width * height)
             found["pictures"] += 0.02 < share < 0.9
-            found["scan"] |= share >= 0.9
+            strips += share < 0.9 and max(right - left, top - bottom) >= 0.9 * min(width, height)
+            covered += share
+    found["scan"] = covered >= 0.9
+    if found["scan"]:  # the pieces of a scan are not pictures of their own
+        found["pictures"] -= strips
     return found
 
 

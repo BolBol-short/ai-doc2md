@@ -191,6 +191,15 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     rc, log = run("join", side)
     check("the number check compares with PDFium's text", "numbers missing: page 1: 20260412" in log, log)
 
+    strips = os.path.join(project, "strips.pdf")
+    pieces = "".join(f"q 612 0 0 198 0 {y} cm BI /W 1 /H 1 /CS /G /BPC 8 ID A EI Q " for y in (0, 198, 396, 594))
+    pdf(strips, [f"Page 2) Tj ET {pieces}BT /F1 11 Tf 40 20 Td (7"])
+    rc, log = run("plan", strips)
+    check("a scan in strips is read from its image, and its strips are not pictures", "no text: 1" in log
+          and "pictures:" not in log and state()["pictures"] == [0], log)
+    answer(state()["parts"][0])
+    run("join", strips)
+
     target = os.path.join(project, "plain.md")
     check("here copies beside the source", run("here", plain)[0] == 0 and read(target).split("\n---\n")[1] == read(md).split("\n---\n")[1])
     head = read(target).split("\n---\n")[0]

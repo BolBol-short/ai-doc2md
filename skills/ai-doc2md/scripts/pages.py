@@ -489,7 +489,7 @@ def here(args):
         if line.startswith("source: "):
             line = "source: " + os.path.basename(full)
         elif line.startswith("original: ") and "--render" in line:
-            line = "original: the source file beside this copy"
+            line = "original: the source file beside this copy; pictures and charts are not in the extracted text"
         elif line.startswith("todo: "):
             line = re.sub(r", or run .* --out <folder>", "", line)
         lines.append(line)

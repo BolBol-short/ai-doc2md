@@ -557,6 +557,19 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     check("and its page is right after a store", "Ref 20260412" in body and "warning: numbers" not in head, head)
     run("--forget", longside)
 
+    def pictured(text, boxes):
+        """Text for pdfn() that also draws a picture in each (width, height, x, y)."""
+        images = "".join(f"q {w} 0 0 {h} {x} {y} cm BI /W 1 /H 1 /CS /G /BPC 8 ID A EI Q " for w, h, x, y in boxes)
+        return f"{text}) Tj ET {images}BT /F1 11 Tf 40 20 Td (7"
+
+    strips = os.path.join(project, "strips.pdf")
+    pdfn(strips, [pictured("Page 2", [(612, 198, 0, y) for y in (0, 198, 396, 594)]),
+                  pictured("Four photographs and a report about them " * 8, [(280, 380, x, y) for x in (0, 300) for y in (0, 390)])])
+    head = body_of(run(strips)[1].strip())[0]
+    check("a scan cut into strips is noticed, a page of text and pictures is not",
+          "warning: little text on scanned page(s) 1;" in head, head)
+    check("the header says pictures and charts are not in the text", "pictures and charts are not in the extracted text" in head, head)
+
     rules(deny=["Read(**/*.pdf)"])
     check("--store respects Read deny rules", store(scan2, "=== page 1 ===\nx")[0] != 0)
     secret = os.path.join(outside, "secret.txt")
