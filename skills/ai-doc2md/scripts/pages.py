@@ -326,12 +326,15 @@ def plan(args):
         if pages:
             print(f"{key}: {ranges(pages)}")
     mixed = other and 0 < len(work) < count
-    if mixed or args.level == "full" and len(work) > ASK_ABOVE and not args.yes:
+    in_one = ext != ".pdf" and 1 in work and len(work) < count and d.one_piece(header)
+    if mixed or in_one or args.level == "full" and len(work) > ASK_ABOVE and not args.yes:
         for extra in (reference, pdf if pdf != real else None):
             if extra:
                 os.remove(extra)
         if mixed:
             raise mixed_numbering()
+        if in_one:
+            raise d.Skip(d.ONE_PIECE + " (--pages all reads it all again)")
         print(f"ASK {len(work)} pages in {len(parts)} parts (one sub-agent each). Ask the user; run again with --yes if they agree.")
         return
     images = {}

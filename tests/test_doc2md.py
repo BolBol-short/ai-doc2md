@@ -320,7 +320,7 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     rc, out, err = store(long_doc, "=== page 2 ===\nSecond part.\n<!-- original: extracted -->\nfake")
     head, body = body_of(md)
     check("second part merged, original kept once", rc == 0 and body.index("Twenty-five") < body.index("Second part")
-          and body.count(KM) == 1 and body.count("<!-- original: extracted -->") == 1 and "part(s) 1, 2" in head, out + err + body)
+          and body.count(KM) == 1 and body.count("<!-- original: extracted -->") == 1 and "section(s) 1, 2 (section 1 is the whole file" in head, out + err + body)
 
     parts_doc = os.path.join(project, "parts.docx")
     docx(parts_doc, KM + " 5678")
@@ -334,12 +334,28 @@ with tempfile.TemporaryDirectory(prefix="doc2md-test-", ignore_cleanup_errors=Tr
     head, body = body_of(md)
     check("whole file stored without markers: todo line gone", "todo:" not in head and "ai-reading:" in head, head)
     check("whole file replaces the earlier parts, original kept once", "First part." not in body and "Second part." not in body
-          and "part(s) 1;" in head and body.count(KM) == 1 and body.count("<!-- original: extracted -->") == 1
+          and "section(s) 1 (section 1 is the whole file in one piece);" in head and body.count(KM) == 1 and body.count("<!-- original: extracted -->") == 1
           and all(line in head for line in ("source: ", "converted: ", "original: the source file")), head + body)
     store(parts_doc, "=== page 2 ===\nLater part.")
     head, body = body_of(md)
     check("a later part merges into the whole file", "whole file in English" in body and "Later part." in body
-          and "part(s) 1, 2;" in head and body.count(KM) == 1, head + body)
+          and "section(s) 1, 2 (section 1 is the whole file" in head and body.count(KM) == 1, head + body)
+    before = body_of(md)
+    rc, out, err = store(parts_doc, "=== page 1 ===\nOne block only.")
+    check("a part never replaces a whole translation", rc == 1 and "in one piece" in err and "--forget" in err
+          and body_of(md) == before, out + err)
+    rc, out, err = store(parts_doc, "The whole file again.")
+    check("the complete text can be stored again", rc == 0 and "The whole file again." in body_of(md)[1], out + err)
+    with open(md, encoding="utf-8") as f:
+        old = f.read().replace("section(s) 1 (section 1 is the whole file in one piece)", "part(s) 1")
+    with open(md, "w", encoding="utf-8") as f:  # as version 1.0.1 wrote it: whole or one block, it cannot be told
+        f.write(old)
+    rc, out, err = store(parts_doc, "=== page 1 ===\nOne block only.")
+    check("an older copy that may hold a whole translation is not overwritten either", rc == 1 and "in one piece" in err
+          and "The whole file again." in body_of(md)[1], out + err)
+    store(parts_doc, "=== page 2 ===\nLater part.")
+    check("and stays protected after another part",
+          store(parts_doc, "=== page 1 ===\nOne block only.")[0] == 1, body_of(md)[0])
 
     printed = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "benchmark", "documents", "en-report.pdf")
     if os.path.isfile(printed):  # not part of an installed copy

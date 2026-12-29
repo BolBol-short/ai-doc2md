@@ -338,6 +338,29 @@ with tempfile.TemporaryDirectory(prefix="pages-test-", ignore_cleanup_errors=Tru
     doc2md("--store", whole, english)
     rc, log = run("plan", whole)
     check("a whole Office text stored by hand is not planned again", rc == 0 and "already in the cache" in log, log)
+    stored = read(copy_of("whole"))
+    rc, log = run("plan", whole, "--pages", "1")
+    check("planning block 1 of a whole translation: refused before any sub-agent", rc and "in one piece" in log
+          and read(copy_of("whole")) == stored and not glob.glob(os.path.join(out, "whole-*")), log)
+    rc, log = read_pages(whole, "--pages", "2", text="Block {n} read alone")
+    text = read(copy_of("whole"))
+    check("another block is added beside the whole translation", rc == 0 and "The whole file in English." in text
+          and "Block 2 read alone" in text and "in one piece" in text, log + text)
+    rc, log = read_pages(whole, "--pages", "all", text="Block {n} of all")
+    text = read(copy_of("whole"))
+    check("reading every block replaces it", rc == 0 and "in English." not in text and "Block 1 of all" in text
+          and "in one piece" not in text, log + text)
+
+    single = os.path.join(project, "single.docx")
+    paragraphs(single, ["ព្រះរាជាណាចក្រកម្ពុជា " * 3])
+    read_pages(single, text="First reading {n}")
+    rc, log = read_pages(single, "--pages", "1", text="Second reading {n}")
+    check("one-block document: block 1 can be read again", rc == 0 and "Second reading 1" in read(copy_of("single")), log)
+    again = os.path.join(tmp, "again.md")
+    with open(again, "w", encoding="utf-8") as f:
+        f.write("=== page 1 ===\nThird reading.")
+    doc2md("--store", single, again)
+    check("and stored again by hand", "Third reading." in read(copy_of("single")))
 
     pending = os.path.join(project, "pending.pdf")
     pdf(pending, [""])

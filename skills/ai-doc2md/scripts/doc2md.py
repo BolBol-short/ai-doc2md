@@ -453,15 +453,26 @@ def read_pages(pdf, text_path):
     return dict(zip(numbers, parts[2::2])), marked
 
 
+ONE_PIECE = ("section 1 of the cached copy is, or in an older copy may be, a translation of the whole file stored in one "
+             "piece, so a part cannot replace it. Nothing changed. Store the complete text again without page markers, "
+             "or --forget the file first")
+
+
+def one_piece(header):
+    """True if section 1 of a stored Office text is the whole file, or may be: older copies say only "part(s) 1"."""
+    return bool(re.search("^ai-reading:.*in one piece", header, re.M)
+                or re.search("^level:", header, re.M) and re.search(r"^ai-reading:.*part\(s\) 1\b", header, re.M))
+
+
 def store(real, source, pages, info=None, extra=(), images=None, fresh=False, original=None, by="an AI model", partial=False,
-          before=None):
+          before=None, whole=False):
     """Put an AI model's pages into the cached copy (same content key); other pages keep the extracted text.
 
     info: {"pages", "raw": {str(n): text}, "unread"} if the caller has it. extra: more header lines.
     images: the pages were read from page images. fresh: drop what an earlier store left.
     original: an Office file's own text, when the caller wants it other than as cached.
-    partial: the pages may not be the whole file. before: version_of() the file as it was when the pages were matched
-    to it."""
+    partial: the pages may not be the whole file. whole: the one page is an Office file's whole text.
+    before: version_of() the file as it was when the pages were matched to it."""
     pdf = real.lower().endswith(".pdf")
     images = pdf if images is None else images
     for number, text in pages.items():
@@ -474,17 +485,20 @@ def store(real, source, pages, info=None, extra=(), images=None, fresh=False, or
     with locked(real):  # read, merge and write as one step: two agents storing at once keep both
         with open(md, encoding="utf-8") as f:
             header, body = f.read().split("\n---\n\n", 1)
-        done, kept, whole = {}, {}, body  # a copy never stored before is all original text
+        in_one = not pdf and not fresh and one_piece(header)
+        if in_one and 1 in pages:
+            raise Skip(ONE_PIECE)
+        done, kept, extracted = {}, {}, body  # a copy never stored before is all original text
         if re.search("^(ai-reading|level):", header, re.M):
             old = MARK.split(body)  # [before, name, who, text, name, who, text, ...]
             for name, who, text in zip(old[1::3], old[2::3], old[3::3]):
                 if name == "original":
-                    whole = text
+                    extracted = text
                 elif who == "AI":
                     done[int(name.split()[1])] = text.strip()
                 else:
                     kept[name.split()[1]] = text.strip()
-        original = whole if original is None else original
+        original = extracted if original is None else original
         if fresh:
             done, kept = {}, {}
         done.update((n, escape(t)) for n, t in pages.items())
@@ -523,7 +537,8 @@ def store(real, source, pages, info=None, extra=(), images=None, fresh=False, or
                 line += "; names read from images may be off by a letter"
             else:
                 how = "translated" if khmer else "completed"
-                line = f"ai-reading: {how} from the extracted text by {by} on {stamp}, part(s) {listed}"
+                line = f"ai-reading: {how} from the extracted text by {by} on {stamp}, section(s) {listed}"
+                line += " (section 1 is the whole file in one piece)" if whole or in_one else ""
             keep.append(line + "; uncertain words are marked [?]" + ("" if pdf else "; original text at the end"))
         if pdf:
             if left := sorted(set(info["unread"]) - set(done)):
@@ -789,7 +804,7 @@ def main():
             pages, marked = read_pages(real.lower().endswith(".pdf"), args[2])
             print(store(real, full, pages, by=" ".join(args[3:]).strip() or "an AI model",
                         # unmarked: an Office file's whole text (a PDF needs markers), so `pages plan` has nothing left to do
-                        extra=() if marked else ("level: text",), fresh=not marked, partial=marked))
+                        extra=() if marked else ("level: text",), fresh=not marked, partial=marked, whole=not marked))
         elif render:
             if not real.lower().endswith(".pdf"):
                 raise Skip("--render is for PDF only")
