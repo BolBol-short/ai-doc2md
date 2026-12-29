@@ -28,6 +28,11 @@ PART = re.compile(r"^<!-- page (\d+) -->[ \t]*$", re.M)  # what a sub-agent writ
 PLACEHOLDER = re.compile(r"^\[picture on \w+ \d+, not described\]$", re.M)
 PICTURE = re.compile(r"!\[[^\]]*\]\([^)]*\)")  # markitdown's own picture syntax for Office files
 KHMER_DIGITS = str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")
+# what stands for something that is not text; its digits are not the document's
+NOT_TEXT = re.compile(r"\(cid:\d+\)|!\[[^\]]*\]\([^)]*\)|<!--.*?-->", re.S)
+# 1,234,567 but not 0,125 (a decimal comma) or 5,100,2000 (a list)
+THOUSANDS = re.compile(r"(?<!\d)(?<!\d,)[1-9]\d{0,2}(?:,\d{3})+(?!,?\d)")
+FIELD_LABEL = re.compile(r"^- page \d+, .*?: ", re.M)  # what doc2md puts before a form value
 
 
 def slashed(path):
@@ -37,7 +42,7 @@ def slashed(path):
 # ---------------------------------------------------------------- Office
 def office_text(real, out_dir):
     """markitdown's own text of an Office file, straight from doc2md's converter."""
-    tmp = os.path.join(out_dir, f"office-{os.getpid()}.md")
+    tmp = os.path.join(out_dir, f"{d.cache_name(real)}.office-{os.getpid()}.md")  # --forget finds it by the key
     try:
         d.child("--child", real, tmp)
         with open(tmp, encoding="utf-8") as f:
@@ -76,12 +81,16 @@ def external_links(real):
     """Outside links (template, picture, object) that Word / PowerPoint would fetch on opening, or an altChunk
     (embedded HTML and the like, whose own outside pictures Word fetches without declaring them).
 
-    Also True when that cannot be told. Field codes (INCLUDEPICTURE and the like) are not read."""
+    Also True when that cannot be told, as for a zip that is not plainly Office Open XML (OpenDocument renamed to
+    .docx declares no links). Field codes (INCLUDEPICTURE and the like) are not read."""
     try:
         with open(real, "rb") as f:
             if f.read(4) != b"PK\x03\x04":  # Office goes by content: RTF with a zip appended opens as RTF
                 return True
         with zipfile.ZipFile(real) as z:
+            names = {n.replace("\\", "/").lstrip("/").lower() for n in z.namelist()}
+            if "[content_types].xml" not in names or names & {"mimetype", "meta-inf/manifest.xml"}:
+                return True
             for part in z.infolist():
                 # any part, whatever its name: Word goes by content types (UTF-8 or UTF-16)
                 if mentions(z, part, (b"altChunk", "altChunk".encode("utf-16-le"))):
@@ -146,6 +155,8 @@ def cached_copy(name):
     os.utime(path)  # in use: another conversion's clean-up must not delete it before the join
     with open(path, encoding="utf-8") as f:
         header, _, body = f.read().partition("\n---\n")
+    if d.outdated(header):  # to every command here it is not there yet: converting replaces it
+        return path, "", ""
     return path, header + "\n", body
 
 
@@ -261,6 +272,7 @@ def render(pdf, prefix, pages, small):
 def plan(args):
     full, real = source_of(args.file)
     ext = os.path.splitext(real)[1].lower()
+    before = d.version_of(real)
     name = d.cache_name(real)
     if args.level == "full" and ext in (".xlsx", ".xls"):
         args.level = "text"
@@ -276,6 +288,9 @@ def plan(args):
     out_dir = os.path.abspath(args.out)
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(d.CACHE, exist_ok=True)
+    # for --forget; written before any working file, so an interrupted plan can be cleaned up too
+    with open(os.path.join(d.CACHE, name + ".plan.txt"), "a", encoding="utf-8", errors="replace") as f:
+        f.write(f"source: {full}\n{out_dir}\n")
     pdf = real if ext == ".pdf" else None
     reference = None
     if args.level == "full" and ext in (".docx", ".pptx"):
@@ -316,22 +331,27 @@ def plan(args):
         if pages:
             print(f"{key}: {ranges(pages)}")
     mixed = other and 0 < len(work) < count
-    if mixed or args.level == "full" and len(work) > ASK_ABOVE and not args.yes:
+    in_one = ext != ".pdf" and 1 in work and len(work) < count and d.one_piece(header)
+    if mixed or in_one or args.level == "full" and len(work) > ASK_ABOVE and not args.yes:
         for extra in (reference, pdf if pdf != real else None):
             if extra:
                 os.remove(extra)
         if mixed:
             raise mixed_numbering()
+        if in_one:
+            raise d.Skip(d.ONE_PIECE + " (--pages all reads it all again)")
         print(f"ASK {len(work)} pages in {len(parts)} parts (one sub-agent each). Ask the user; run again with --yes if they agree.")
         return
     images = {}
     if pdf:
         scans = {n for n, u in enumerate(units, 1) if u["scan"] or n in found["no text"]}
         images = render(pdf, os.path.join(d.CACHE, name), work, set(range(1, count + 1)) - scans)
+    d.unchanged(real, before)
     state = {"level": args.level, "work": work, "required": required, "parts": [], "count": count,
              "raw": {n: u["text"] for n, u in enumerate(units, 1)}, "pictures": [u["pictures"] for u in units],
              "worth": worth_full(found), "reference": reference, "export": pdf if pdf and pdf != real else None,
-             "images": bool(pdf), "unread": info["unread"] if info and ext == ".pdf" else []}
+             "images": bool(pdf), "unread": info["unread"] if info and ext == ".pdf" else [],
+             "converter": d.CONVERTER}
     for i, pages in enumerate(parts, 1):
         source = os.path.join(d.CACHE, f"{name}.in{i:02}.txt")
         target = os.path.join(out_dir, f"{name}.out{i:02}.md")
@@ -350,8 +370,6 @@ def plan(args):
         if os.path.exists(target):
             os.remove(target)  # never join a part left from an earlier run
         state["parts"].append({"pages": pages, "input": source, "output": target})
-    with open(os.path.join(d.CACHE, name + ".plan.txt"), "a", encoding="utf-8") as f:
-        f.write(out_dir + "\n")  # for --forget
     with open(os.path.join(out_dir, name + ".plan.json"), "w", encoding="utf-8") as f:
         json.dump(state, f)
     if not parts:
@@ -367,12 +385,20 @@ def plan(args):
 def numbers(text):
     """The set of digit groups (4821, 12/03/2026). join() reports those of a page's extracted text that its AI
     reading lacks; signs, %, units, counts, places and added numbers are not compared."""
-    text = re.sub(r"\(cid:\d+\)|!\[[^\]]*\]\([^)]*\)|<!--.*?-->", " ", text.translate(KHMER_DIGITS), flags=re.S)
-    return set(re.findall(r"\d+(?:[.:/-]\d+)*", re.sub(r"(?<=\d),(?=\d{3})", "", text)))
+    text = NOT_TEXT.sub(" ", text.translate(KHMER_DIGITS))
+    return set(re.findall(r"\d+(?:[.:/-]\d+)*", THOUSANDS.sub(lambda m: m[0].replace(",", ""), text)))
+
+
+def compared(text):
+    """(a page's own text, that plus its form values): the field list's heading, page and field names hold digits
+    that are not the document's."""
+    own, _, listed = text.partition(d.FIELDS)
+    return own, own + FIELD_LABEL.sub(" ", listed)
 
 
 def join(args):
     full, real = source_of(args.file)
+    before = d.version_of(real)
     name = d.cache_name(real)
     out_dir = os.path.abspath(args.out)
     plan_file = os.path.join(out_dir, name + ".plan.json")
@@ -380,13 +406,19 @@ def join(args):
         raise d.Skip("no plan for this file content in that folder (run plan; the file may have changed)")
     with open(plan_file, encoding="utf-8") as f:
         state = json.load(f)
+    if state.get("converter") != d.CONVERTER:  # its page texts may lack what this version extracts
+        raise d.Skip("the plan was made by another version of ai-doc2md; run plan again")
     done, failed = {}, []
     for i, part in enumerate(state["parts"], 1):
-        got = {}
+        got, twice = {}, []
         if os.path.isfile(part["output"]):
             with open(part["output"], encoding="utf-8-sig", errors="replace") as f:
                 bits = PART.split(f.read())
-            got = {int(n): text.strip() for n, text in zip(bits[1::2], bits[2::2])}
+            found = list(map(int, bits[1::2]))
+            got = {n: text.strip() for n, text in zip(found, bits[2::2])}
+            twice = [n for n in part["pages"] if found.count(n) > 1]
+        if twice:
+            failed.append(f"FAILED part {i}: page(s) {ranges(twice)} more than once in {slashed(part['output'])}")
         missing = [n for n in part["pages"] if not got.get(n)]
         if missing:
             failed.append(f"FAILED part {i}: page(s) {ranges(missing)} missing from {slashed(part['output'])}")
@@ -396,7 +428,8 @@ def join(args):
     level, pdf = state["level"], real.lower().endswith(".pdf")
     word = "page" if pdf else "slide" if real.lower().endswith(".pptx") else "block"
     raw = {int(n): text for n, text in state["raw"].items()}
-    lost = [f"page {n}: {', '.join(sorted(gone)[:10])}" for n in sorted(done) if (gone := numbers(raw[n]) - numbers(done[n]))]
+    lost = [f"page {n}: {', '.join(sorted(gone)[:10])}" for n in sorted(done)
+            if (gone := numbers(compared(raw[n])[1]) - numbers(done[n]))]
     doubts = sum(t.count("[?]") for t in done.values())
     names = sum(t.count("[check name]") for t in done.values())
 
@@ -418,7 +451,8 @@ def join(args):
             extra.append("full-would-add: nothing, this is a full copy")
         extra.append(f"level: {level}")
     if lost:
-        extra.append("warning: numbers in the extracted text that are not in this copy: " + "; ".join(lost[:20]))
+        more = f"; and {len(lost) - 20} more page(s)" if len(lost) > 20 else ""
+        extra.append("warning: numbers in the extracted text that are not in this copy: " + "; ".join(lost[:20]) + more)
     if doubts:
         extra.append(f"warning: {doubts} place(s) marked [?] could not be read for certain")
     if names:
@@ -437,7 +471,8 @@ def join(args):
     # an Office copy is rebuilt only when every page was read again; otherwise the earlier ones stay
     fresh = complete and level == "full" if pdf else len(done) == state["count"]
     images = state["images"] if done or not other else not state["images"]  # nothing read: keep the old label
-    path = d.store(real, full, pages, info, extra, images=images, fresh=fresh, original=original, by=args.by)
+    path = d.store(real, full, pages, info, extra, images=images, fresh=fresh, original=original, by=args.by,
+                   before=before)
     for leftover in [plan_file, state["reference"], state["export"]] + [p[k] for p in state["parts"] for k in ("input", "output")]:
         ours = leftover and os.path.dirname(os.path.realpath(leftover)) in map(os.path.realpath, (d.CACHE, out_dir))
         if ours and os.path.exists(leftover):
@@ -446,7 +481,9 @@ def join(args):
     print(f"level: {level if complete else 'partial (other pages still to do)'}; pages: {state['count']}, all present; "
           f"read by AI: {ranges(done)}")
     print(f"[?] marks: {doubts}; names to check: {names}")
-    print("numbers missing: " + ("; ".join(lost) if lost else "none"))
+    blind = [n for n in done if not NOT_TEXT.sub("", compared(raw[n])[0]).strip()]
+    print("numbers missing: " + ("; ".join(lost) if lost else "none")
+          + (f"; not compared on page(s) {ranges(blind)}, which have no extracted text" if blind else ""))
     if level == "text":
         print(f"full-would-add: {state['worth']}")
 
@@ -466,7 +503,7 @@ def here(args):
         if line.startswith("source: "):
             line = "source: " + os.path.basename(full)
         elif line.startswith("original: ") and "--render" in line:
-            line = "original: the source file beside this copy"
+            line = "original: the source file beside this copy; pictures and charts are not in the extracted text"
         elif line.startswith("todo: "):
             line = re.sub(r", or run .* --out <folder>", "", line)
         lines.append(line)

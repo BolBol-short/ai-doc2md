@@ -1,0 +1,40 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        id: python
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python skills/ai-doc2md/scripts/doc2md.py --setup
+        env: # without these pipx and uv use the runner's own Python, not the matrix one
+          PIPX_DEFAULT_PYTHON: ${{ steps.python.outputs.python-path }}
+          UV_PYTHON: ${{ steps.python.outputs.python-path }}
+      - name: Find the interpreter that has markitdown
+        id: find
+        run: |
+          py=$(python -c 'import runpy; p = runpy.run_path("skills/ai-doc2md/scripts/doc2md.py")["find_markitdown"]()[0]; assert p; print(p, end="")')
+          "$py" -c 'import sys; v = "%d.%d" % sys.version_info[:2]; print(sys.executable, v); assert v == "${{ matrix.python }}"'
+          echo "MARKITDOWN_PYTHON=$py" >> "$GITHUB_ENV"
+      - run: '"$MARKITDOWN_PYTHON" tests/test_doc2md.py'
+        if: ${{ !cancelled() && steps.find.outcome == 'success' }}
+      - run: '"$MARKITDOWN_PYTHON" tests/test_pages.py'
+        if: ${{ !cancelled() && steps.find.outcome == 'success' }}
